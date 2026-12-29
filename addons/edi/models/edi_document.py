@@ -188,12 +188,15 @@ class EdiDocumentType(models.Model):
                 docs += doc
         return docs
 
-    def autoemit(self):
-        """Create, prepare, and execute documents with no inputs"""
+    def autoemit(self, vals=None):
+        """Create, prepare, and execute documents with no inputs
+
+        ``vals`` are additional values to create each document with.
+        """
         Document = self.env["edi.document"]
         docs = Document.browse()
         for doc_type in self:
-            doc = Document.create({"doc_type_id": doc_type.id})
+            doc = Document.create({**(vals or {}), "doc_type_id": doc_type.id})
             doc.action_execute()
             docs += doc
         return docs

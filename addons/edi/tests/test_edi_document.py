@@ -1,5 +1,6 @@
 """EDI document tests"""
 
+from unittest.mock import patch
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import new_test_user
 from .common import EdiCase
@@ -156,6 +157,18 @@ class TestEdiDocument(EdiCase):
         # Extensions cannot select other methods that share the prefix
         with self.assertRaisesRegex(ValidationError, "not supported"):
             DocModel.adapter_method("no", "test.record_values")
+
+    def test_autoemit(self):
+        """Test documents are created with the given values and executed"""
+        doc_types = self.doc_type_unknown | self.env.ref("edi.raw_document_type")
+        with patch.object(
+            type(self.env["edi.document"]), "action_execute", autospec=True
+        ) as mock_execute:
+            docs = doc_types.autoemit({"note": "Emitted", "doc_type_id": False})
+            self.assertEqual(docs.mapped("doc_type_id"), doc_types)
+            self.assertEqual(docs.mapped("note"), ["Emitted", "Emitted"])
+            self.assertEqual(mock_execute.call_count, 2)
+            self.assertFalse(self.doc_type_unknown.autoemit().note)
 
     def test_copy_multiple_documents(self):
         """Test copy several documents at once, each with its own input attachments"""
