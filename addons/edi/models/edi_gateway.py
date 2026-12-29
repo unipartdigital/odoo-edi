@@ -335,6 +335,23 @@ class EdiGateway(models.Model):
         self.message_post(body=_("Connection tested successfully"))
         return True
 
+    def check_safety_catch(self):
+        """Raise an error if the gateway is not enabled via its safety catch
+
+        The safety catch is an option of the configuration file.
+        """
+        self.ensure_one()
+        if not self.safety:
+            raise UserError(
+                _("Gateway disabled as safety catch on gateway '%s' not configured.") % self.name
+            )
+        section, _sep, key = self.safety.rpartition(".")
+        safety = get_misc(section or "edi", key)
+        if safety is None:
+            raise UserError(_("Missing configuration option '%s'") % self.safety)
+        if not safety:
+            raise UserError(_("Gateway disabled via configuration option '%s'") % self.safety)
+
     def do_transfer(self, conn=None):
         """Receive input attachments, process documents, send outputs"""
         self.ensure_one()
@@ -349,20 +366,7 @@ class EdiGateway(models.Model):
         Model = self.env[self.model_id.model]
         try:
             # pylint: disable=broad-except
-            if self.safety:
-                section, _sep, key = self.safety.rpartition(".")
-                safety = get_misc(section or "edi", key)
-                if safety is None:
-                    raise UserError(_("Missing configuration option '%s'") % self.safety)
-                if not safety:
-                    raise UserError(
-                        _("Gateway disabled via configuration " "option '%s'") % self.safety
-                    )
-            else:
-                raise UserError(
-                    _("Gateway disabled as safety catch on gateway '%s' not configured.")
-                    % self.name
-                )
+            self.check_safety_catch()
             # With environment will close the connection after finishing the transfer
             if conn is not None:
                 with self.env.cr.savepoint():

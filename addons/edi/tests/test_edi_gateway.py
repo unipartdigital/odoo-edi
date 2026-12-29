@@ -487,6 +487,23 @@ class EdiGatewayConnectionCase(EdiGatewayCase):
             self.assertEqual(len(transfer.input_ids), 1)
             self.assertAttachment(transfer.input_ids, "hello_world.txt")
 
+    def test_check_safety_catch(self):
+        """Test the safety catch can be checked without a transfer"""
+        with patch.object(edi_gateway, "get_misc", autospec=True) as mock_get_misc:
+            self.gateway.safety = False
+            with self.assertRaisesRegex(UserError, "not configured"):
+                self.gateway.check_safety_catch()
+            self.gateway.safety = "customer.allow_edi"
+            mock_get_misc.return_value = None
+            with self.assertRaisesRegex(UserError, "Missing configuration option"):
+                self.gateway.check_safety_catch()
+            mock_get_misc.return_value = False
+            with self.assertRaisesRegex(UserError, "disabled via configuration"):
+                self.gateway.check_safety_catch()
+            mock_get_misc.return_value = True
+            self.gateway.check_safety_catch()
+            mock_get_misc.assert_called_with("customer", "allow_edi")
+
     @skipUnlessCanInitiate
     def test_safety_catch(self):
         """Test safety catch"""
