@@ -33,12 +33,12 @@
       </field>
     </record>
 
-    <!-- Tree view -->
+    <!-- List view -->
     <record id="gateway_path_tree" model="ir.ui.view">
       <field name="name">edi.gateway.path.tree</field>
       <field name="model">edi.gateway.path</field>
       <field name="arch" type="xml">
-	<tree string="EDI Gateway Paths">
+	<list string="EDI Gateway Paths">
 	  <field name="sequence" widget="handle"/>
 	  <field name="name"/>
 	  <field name="gateway_id"/>
@@ -48,7 +48,7 @@
 	  <field name="glob"/>
 	  <field name="age_window" widget="float_time"/>
 	  <field name="doc_type_ids" widget="many2many_tags"/>
-	</tree>
+	</list>
       </field>
     </record>
 
@@ -63,7 +63,7 @@
 				     ('path','ilike',self)]"/>
 	  <field name="gateway_id"/>
 	  <field name="path"/>
-	  <group string="Group By">
+	  <group>
 	    <filter name="by_gateway_id" string="Gateway" domain="[]"
 		    context="{'group_by': 'gateway_id'}"/>
 	  </group>

@@ -4,10 +4,11 @@ import pathlib
 import re
 from odoo import api, models
 from odoo.exceptions import UserError
+from odoo.tools.binary import BinaryBytes
 from odoo.tools.translate import _
 
 OPTIONS = {
-    "headers": True,
+    "has_headers": True,
     "quoting": '"',
     "separator": ",",
 }
@@ -58,11 +59,32 @@ class EdiRawDocument(models.AbstractModel):
         importer = Import.create(
             {
                 "res_model": Model._name,
-                "file": data,
+                "file": BinaryBytes(data),
                 "file_name": fname,
             }
         )
         return importer
+
+    @api.model
+    def _check_headers(self, Model, headers):
+        """Raise an error if a header is not a field of the model
+
+        Odoo's ``load()`` raises on an unknown field without closing its
+        savepoint, after which the transaction cannot be rolled back, so
+        check the headers before calling it.
+        """
+        for header in headers:
+            HeaderModel = Model
+            for name in models.fix_import_export_id_paths(header):
+                if name in ("id", ".id"):
+                    break
+                # Property fields are given as <field>.<property>
+                field = HeaderModel._fields.get(name.split(".")[0])
+                if field is None:
+                    raise UserError(_('Unrecognised header "%s"') % name)
+                if not field.relational:
+                    break
+                HeaderModel = self.env[field.comodel_name]
 
     @api.model
     def import_data(self, doc, trial=None):
@@ -87,6 +109,7 @@ class EdiRawDocument(models.AbstractModel):
         model = IrModel._get(importer.res_model)
         Model = self.env[model.model]
         try:
+            self._check_headers(Model, fields)
             with self.env.cr.savepoint():
                 res = Model.load(fields, raw[:trial])
                 msgs = res.get("messages")
@@ -97,9 +120,6 @@ class EdiRawDocument(models.AbstractModel):
         except TrialImport:
             # Exception raised solely to trigger rollback to savepoint
             pass
-        except KeyError as e:
-            # Most likely an unrecognised column heading
-            raise UserError(_('Unrecognised header "%s"') % e.args[0]) from e
         finally:
             # sudo() added to action_prepare to allow this
             importer.unlink()

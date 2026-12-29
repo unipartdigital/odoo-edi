@@ -1,6 +1,5 @@
 """EDI tests"""
 
-import base64
 from contextlib import contextmanager
 from datetime import datetime
 import pathlib
@@ -8,8 +7,9 @@ import sys
 from unittest.mock import patch
 from psycopg2 import DatabaseError
 from odoo.exceptions import UserError
-from odoo.modules.module import get_resource_from_path, get_resource_path
+from odoo.modules.module import get_resource_from_path
 from odoo.tools import mute_logger
+from odoo.tools.misc import file_path
 from odoo.tests import common, tagged
 
 
@@ -26,11 +26,9 @@ class EdiTestFile(pathlib.PurePosixPath):
     file age) must be provided.
     """
 
-    def __new__(cls, *args, age=None, **kwargs):
-        # pylint: disable=arguments-differ
-        path = super().__new__(cls, *args, **kwargs)
-        path.age = age
-        return path
+    def __init__(self, *args, age=None):
+        super().__init__(*args)
+        self.age = age
 
     @property
     def mtime(self):
@@ -40,7 +38,7 @@ class EdiTestFile(pathlib.PurePosixPath):
 
 
 @tagged("post_install", "-at_install")
-class EdiCase(common.SavepointCase):
+class EdiCase(common.TransactionCase):
     """Base test case for EDI models"""
 
     @classmethod
@@ -50,6 +48,10 @@ class EdiCase(common.SavepointCase):
         patcher = patch("odoo.sql_db.Cursor.commit", autospec=False, return_value=None)
         patcher.start()
         cls.addClassCleanup(patcher.stop)
+        # Odoo 20 forbids commits on the cursor of the test, so patch that one as well
+        cr_patcher = patch.object(cls.cr, "commit", return_value=None)
+        cr_patcher.start()
+        cls.addClassCleanup(cr_patcher.stop)
         cls.doc_type_unknown = cls.env.ref("edi.document_type_unknown")
 
         # Locate test file directory corresponding to the class (which
@@ -72,7 +74,7 @@ class EdiCase(common.SavepointCase):
                 {
                     "name": path.name,
                     "name": path.name,
-                    "datas": base64.b64encode(path.read_bytes()),
+                    "raw": path.read_bytes(),
                 }
             )
         return attachments
@@ -143,7 +145,7 @@ class EdiCase(common.SavepointCase):
         try:
             maxDiff = self.maxDiff
             self.maxDiff = None
-            self.assertEqual(decode(base64.b64decode(attachment.datas)), decode(data))
+            self.assertEqual(decode(attachment.raw.content), decode(data))
         finally:
             self.maxDiff = maxDiff
 
@@ -200,9 +202,10 @@ class EdiCase(common.SavepointCase):
         """
         module_file = sys.modules[cls.__module__].__file__
         module = get_resource_from_path(module_file)[0]
-        path = get_resource_path(module, "tests", path)
-        if path:
-            cls.files = pathlib.Path(path)
+        try:
+            cls.files = pathlib.Path(file_path(f"{module}/tests/{path}"))
+        except FileNotFoundError:
+            pass
 
     @classmethod
     @contextmanager

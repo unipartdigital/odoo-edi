@@ -1,6 +1,6 @@
 """EDI local filesystem connection tests"""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import pathlib
 import os
 import shutil
@@ -8,9 +8,9 @@ import tempfile
 from unittest.mock import patch
 
 from odoo import fields
-from odoo.tools import config
 from odoo.exceptions import UserError
 
+from ..models import edi_gateway
 from . import test_edi_gateway
 
 
@@ -44,14 +44,14 @@ class TestEdiConnectionLocal(test_edi_gateway.EdiGatewayFileSystemCase):
         """
         EdiConnectionLocal = self.env["edi.connection.local"]
         with super().patch_paths(path_files) as ctx:
-            connect = lambda self, gateway: pathlib.Path(ctx.temppath)
+            connect = lambda self, gateway: nullcontext(pathlib.Path(ctx.temppath))
             with patch.object(
                 EdiConnectionLocal.__class__, "connect", autospec=True, side_effect=connect
             ):
                 yield ctx
 
     def test_no_config(self):
-        with patch.object(config, "get_misc", autospec=True) as mock_get_misc:
+        with patch.object(edi_gateway, "get_misc", autospec=True) as mock_get_misc:
             mock_get_misc.return_value = None
 
             self.assertEqual(self.gateway.get_jail_path(), None)
@@ -61,7 +61,7 @@ class TestEdiConnectionLocal(test_edi_gateway.EdiGatewayFileSystemCase):
     @test_edi_gateway.skipUnlessCanReceive
     def test_global_config(self):
         with tempfile.TemporaryDirectory() as tempdir, patch.object(
-            config, "get_misc", autospec=True
+            edi_gateway, "get_misc", autospec=True
         ) as mock_get_misc:
             mock_get_misc.return_value = tempdir
 
@@ -134,7 +134,7 @@ class TestEdiConnectionLocal(test_edi_gateway.EdiGatewayFileSystemCase):
         EdiDocument = self.env["edi.document"]
 
         with tempfile.TemporaryDirectory() as tempdir, patch.object(
-            config, "get_misc", autospec=True
+            edi_gateway, "get_misc", autospec=True
         ) as mock_get_misc:
             mock_get_misc.return_value = tempdir
 

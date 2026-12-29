@@ -1,15 +1,16 @@
 """Groupby tests"""
 
 from odoo.tests import common
+from odoo.tests.common import new_test_user
 
 
-class TestGroupby(common.SavepointCase):
+class TestGroupby(common.TransactionCase):
     """Tests for groupby method on BaseModel"""
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls._setup_contact_titles()
+        cls._setup_contact_users()
         cls._setup_contact_categories()
         cls._setup_companies_and_contacts()
 
@@ -36,9 +37,7 @@ class TestGroupby(common.SavepointCase):
     @classmethod
     def create_company_partner(cls, name, **kwargs):
         """Create and return a company partner record with the supplied name"""
-        company_vals = {"company_type": "company"}
-        company_vals.update(kwargs)
-        return cls.create_partner(name, **company_vals)
+        return cls.create_partner(name, **kwargs)
 
     @classmethod
     def create_contacts_for_partner(cls, partner, no_of_contacts=1, **kwargs):
@@ -53,13 +52,15 @@ class TestGroupby(common.SavepointCase):
             contact_no = i + 1
             contact_name = f"Contact {contact_no}"
 
-            # Set title and category based on whether or not the contact number is even,
+            # Set salesperson and category based on whether or not the contact number is even,
             # this is so that the relation fields can be used for grouping
             contact_no_even = contact_no % 2 == 0
 
             contact_vals = {
                 "parent_id": partner.id,
-                "title": cls.title_dr.id if contact_no_even else cls.title_prof.id,
+                "user_id": (
+                    cls.salesperson_even.id if contact_no_even else cls.salesperson_odd.id
+                ),
                 "category_id": [
                     (
                         6,
@@ -77,10 +78,10 @@ class TestGroupby(common.SavepointCase):
         return contacts
 
     @classmethod
-    def _setup_contact_titles(cls):
-        """Create class variables for Dr/Prof titles for use with company contacts"""
-        cls.title_dr = cls.env.ref("base.res_partner_title_doctor")
-        cls.title_prof = cls.env.ref("base.res_partner_title_prof")
+    def _setup_contact_users(cls):
+        """Create the salespersons for the odd and even company contacts"""
+        cls.salesperson_odd = new_test_user(cls.env, login="salesperson_odd")
+        cls.salesperson_even = new_test_user(cls.env, login="salesperson_even")
 
     @classmethod
     def _setup_contact_categories(cls):
@@ -126,68 +127,68 @@ class TestGroupby(common.SavepointCase):
 
     def test_groupby_multiple_recordsets(self):
         """
-        Assert that contacts grouped by multiple recordsets (`parent_id`, `title`)
+        Assert that contacts grouped by multiple recordsets (`parent_id`, `user_id`)
         are grouped correctly
         """
         expected_groupby_results = {}
 
         for company in self.all_companies:
             for contact in company.child_ids:
-                # Add contact to expected groupby results for this company and title
-                company_title_key = (company, contact.title)
+                # Add contact to expected groupby results for this company and salesperson
+                company_user_key = (company, contact.user_id)
 
-                if company_title_key in expected_groupby_results:
-                    expected_groupby_results[company_title_key] += contact
+                if company_user_key in expected_groupby_results:
+                    expected_groupby_results[company_user_key] += contact
                 else:
-                    expected_groupby_results[company_title_key] = contact
+                    expected_groupby_results[company_user_key] = contact
 
-        contacts_grouped_by_company_and_title = self.all_contacts.groupby(
-            lambda c: (c.parent_id, c.title)
+        contacts_grouped_by_company_and_user = self.all_contacts.groupby(
+            lambda c: (c.parent_id, c.user_id)
         )
 
-        for groupby_key, contacts in contacts_grouped_by_company_and_title:
+        for groupby_key, contacts in contacts_grouped_by_company_and_user:
             with self.subTest(groupby_key=groupby_key):
-                company, title = groupby_key
+                company, user = groupby_key
                 expected_contacts = expected_groupby_results[groupby_key]
                 self.assertEqual(
                     contacts,
                     expected_contacts,
-                    f"Company {company.name} & Title {title.name} "
+                    f"Company {company.name} & Salesperson {user.name} "
                     f"should have returned: {expected_contacts}, got: {contacts}",
                 )
 
     def test_groupby_recordset_and_tuple_with_multiple_recordsets(self):
         """
         Assert that contacts grouped by a recordset and a tuple of multiple recordsets
-        (`parent_id`, (`title`, 'category_id')) are grouped correctly
+        (`parent_id`, (`user_id`, 'category_id')) are grouped correctly
         """
         expected_groupby_results = {}
 
         for company in self.all_companies:
             for contact in company.child_ids:
-                # Add contact to expected groupby results for this company and (title and category)
-                company_title_category_key = (
+                # Add contact to expected groupby results for this company and (salesperson and category)
+                company_user_category_key = (
                     company,
-                    (contact.title, contact.category_id),
+                    (contact.user_id, contact.category_id),
                 )
 
-                if company_title_category_key in expected_groupby_results:
-                    expected_groupby_results[company_title_category_key] += contact
+                if company_user_category_key in expected_groupby_results:
+                    expected_groupby_results[company_user_category_key] += contact
                 else:
-                    expected_groupby_results[company_title_category_key] = contact
+                    expected_groupby_results[company_user_category_key] = contact
 
-        contacts_grouped_by_company_and_title = self.all_contacts.groupby(
-            lambda c: (c.parent_id, (c.title, c.category_id))
+        contacts_grouped_by_company_and_user = self.all_contacts.groupby(
+            lambda c: (c.parent_id, (c.user_id, c.category_id))
         )
 
-        for groupby_key, contacts in contacts_grouped_by_company_and_title:
+        for groupby_key, contacts in contacts_grouped_by_company_and_user:
             with self.subTest(groupby_key=groupby_key):
                 company = groupby_key[0]
-                title, category = groupby_key[1]
+                user, category = groupby_key[1]
                 expected_contacts = expected_groupby_results[groupby_key]
                 self.assertEqual(
                     contacts,
                     expected_contacts,
-                    f"Company {company.name} & (Title {title.name} & Category: {category.name}) "
+                    f"Company {company.name} & (Salesperson {user.name} & Category: {category.name}) "
                     f"should have returned: {expected_contacts}, got: {contacts}",
                 )

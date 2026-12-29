@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - "14.0"
+      - "20.0"
 
 jobs:
   unit-tests:
@@ -15,4 +15,15 @@ jobs:
       - name: Build Docker Image
         run: docker build -t odoo-edi-tester .
       - name: Run Tests in Docker
-        run: docker run --rm odoo-edi-tester
+        # bash fails the step when the tests fail, and not only when tee does
+        shell: bash
+        run: docker run --rm odoo-edi-tester | tee output.log
+      # The container prints the coverage report last, once the tests passed
+      - name: Show Coverage in Run Summary
+        run: |
+          {
+            echo "### Unit test coverage: $(awk '$1 == "TOTAL" {print $6}' output.log)"
+            echo '```'
+            sed -n '/^Name .*Stmts/,$p' output.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

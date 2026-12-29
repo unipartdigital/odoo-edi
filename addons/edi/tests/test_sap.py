@@ -1,6 +1,5 @@
 """SAP IDoc tests"""
 
-import base64
 from collections import namedtuple
 from ..tools import sap_idoc_type, SapIDoc
 from ..tools.sapidoc.model import CharacterField
@@ -25,7 +24,7 @@ class TestSapIDoc(EdiCase):
         """Test IDoc parsing"""
         # pylint: disable=eval-used
         Matmas01 = SapIDoc("edi", "tests", "files", "matmas01.txt")
-        idoc = Matmas01(base64.b64decode(self.chocolate.datas))
+        idoc = Matmas01(self.chocolate.raw.content)
         self.assertIsInstance(idoc.data[0].__class__.SEGNAM, CharacterField)
         self.assertEqual(idoc.control.DOCNUM, "0000000000198012")
         self.assertEqual(len(idoc.data), 4)

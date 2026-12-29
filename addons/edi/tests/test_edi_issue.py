@@ -31,6 +31,7 @@ class TestEdiIssue(EdiCase):
         with patch.object(self.env.cr, "commit"):
             self.doc.action_close_issues()
         self.assertEqual(len(self.doc.issue_ids), 0)
+        self.assertTrue(issue.is_closed)
 
     def test_closing_issues_does_not_compute_their_working_time(self):
         """Test closing issues does not compute the working time of each issue"""
@@ -45,13 +46,13 @@ class TestEdiIssue(EdiCase):
             "UPDATE project_task SET create_date = now() - interval '30 days' WHERE id = %s",
             (issue.id,),
         )
-        ProjectTask.invalidate_cache()
+        ProjectTask.invalidate_model()
 
         with patch.object(
             type(Calendar), "get_work_duration_data", autospec=True
         ) as duration, patch.object(self.env.cr, "commit"):
             self.doc.action_close_issues()
-            ProjectTask.flush()
+            ProjectTask.flush_model()
 
         duration.assert_not_called()
         self.assertEqual(issue.working_hours_close, 0.0)
@@ -108,3 +109,46 @@ class TestEdiIssue(EdiCase):
         with patch.object(edi_issues._logger, "error", autospec=True):
             issue = self.doc.raise_issue("Test issue: %s", ValidationError("Test non UserError"))
         self.assertIn(issue, self.doc.issue_ids)
+
+    def test_done_issue_is_not_open(self):
+        """Test an issue that a user marks as done, without moving its stage, is not open"""
+
+        def raise_issue():
+            try:
+                raise ValueError("Test done issue")
+            except ValueError as err:
+                return self.doc.raise_issue("Test issue: %s", err)
+
+        with patch.object(edi_issues._logger, "error", autospec=True):
+            issue = raise_issue()
+            self.assertEqual(self.doc.issue_count, 1)
+            stage = issue.stage_id
+
+            issue.state = "1_done"
+            self.assertEqual(issue.stage_id, stage)
+            self.assertEqual(self.doc.issue_count, 0)
+            self.doc.invalidate_recordset(["issue_ids"])
+            self.assertFalse(self.doc.issue_ids)
+
+            new_issue = raise_issue()
+        self.assertNotIn(new_issue, (True, issue))
+        self.assertEqual(self.doc.issue_ids, new_issue)
+        self.assertEqual(self.doc.issue_count, 1)
+
+        # Reopening the issue makes it count again
+        issue.state = "01_in_progress"
+        self.assertEqual(self.doc.issue_count, 2)
+
+    def test_raise_issue_twice(self):
+        """Test the same error does not raise a second issue while the first one is open"""
+
+        def raise_issue():
+            try:
+                raise ValueError("Test <repeated> & 'quoted' \"error\"")
+            except ValueError as err:
+                return self.doc.raise_issue("Test issue: %s", err)
+
+        with patch.object(edi_issues._logger, "error", autospec=True):
+            issues = [raise_issue() for _ in range(2)]
+        self.assertEqual(self.doc.issue_ids, issues[0])
+        self.assertIs(issues[1], True)

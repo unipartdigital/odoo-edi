@@ -85,8 +85,11 @@ class EdiConnectionMail(models.AbstractModel):
                 "email_cc",
                 "reply_to",
                 "scheduled_date",
+                # Odoo 14 always returned these
+                "auto_delete",
+                "mail_server_id",
             ]
-            vals = template.generate_email(doc.id, email_fields)
+            vals = template._generate_template([doc.id], email_fields)[doc.id]
             vals["model"] = "edi.gateway.path"
             vals["res_id"] = path.id
             vals["email_to"] = path.path

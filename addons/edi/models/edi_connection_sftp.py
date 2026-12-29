@@ -4,7 +4,6 @@ from contextlib import closing
 from datetime import datetime, timedelta
 import os.path
 import fnmatch
-import base64
 import uuid
 import logging
 import paramiko
@@ -98,13 +97,12 @@ class EdiConnectionSFTP(models.AbstractModel):
             attachment_data.append(
                 {
                     "name": dirent.filename,
-                    "datas": base64.b64encode(data),
+                    "raw": data,
                     "res_model": "edi.document",
                     "res_field": "input_ids",
                 }
             )
 
-            # attachment.file_size b64decodes datas and gets the length
             attachment_size = len(data)
 
             # Check received size
@@ -174,7 +172,7 @@ class EdiConnectionSFTP(models.AbstractModel):
             temppath = os.path.join(path.path, (".%s~" % uuid.uuid4().hex))
             filepath = os.path.join(path.path, attachment.name)
             _logger.info("%s sending %s", transfer.gateway_id.name, filepath)
-            data = base64.b64decode(attachment.datas)
+            data = attachment.raw.content
             conn.file(temppath, mode="wb").write(data)
 
             # Rename temporary file

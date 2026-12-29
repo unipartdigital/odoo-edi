@@ -6,6 +6,7 @@ import re
 import traceback
 from odoo import models
 from odoo.sql_db import Cursor
+from odoo.tools import SQL
 
 _logger = logging.getLogger(__name__)
 
@@ -81,11 +82,18 @@ class EdiTracer(object):
         self.tb = traceback.extract_stack()
         self.start()
 
-    def trace(self, query, params=None, log_exceptions=None):
+    def trace(self, query, params=None, log_exceptions=True):
         """Trace query"""
 
+        # Odoo 20 passes most queries as SQL objects, holding the code and its
+        # parameters: filter and log their code
+        if isinstance(query, SQL):
+            code, sql_params, _to_flush = query._sql_tuple
+        else:
+            code, sql_params = str(query), params
+
         # Log any queries matching the filter
-        if not callable(self.filter) or self.filter(query):
+        if not callable(self.filter) or self.filter(code):
 
             # Count logged queries, if applicable
             if self.max is not None:
@@ -101,7 +109,7 @@ class EdiTracer(object):
             tb = full_tb[skip:]
 
             # Log query, parameters, and incremental traceback
-            _logger.info("query: %s : %s\n%s", query, params, "".join(traceback.format_list(tb)))
+            _logger.info("query: %s : %s\n%s", code, sql_params, "".join(traceback.format_list(tb)))
 
         return self.execute(query, params=params, log_exceptions=log_exceptions)
 

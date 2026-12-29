@@ -46,8 +46,14 @@ class EdiStatistics(object):
         """Get current profiling metrics"""
         ids = defaultdict(set)
         if self.cache:
-            for field, records in self.env.cache._data.items():
-                ids[field.model_name].update(k for k, v in records.items() if v)
+            # The cache of a field that depends on the context (a translated or
+            # company dependent field, for example) has one {id: value} dict per
+            # context key
+            depends_context = self.env.registry.field_depends_context
+            for field, field_cache in self.env.transaction.field_data.items():
+                caches = field_cache.values() if field in depends_context else [field_cache]
+                for records in caches:
+                    ids[field.model_name].update(k for k, v in records.items() if v)
         cache = EdiCacheMetrics(self.env[k].browse(v) for k, v in ids.items())
         return EdiMetrics(time=time.time(), count=self.env.cr.sql_log_count, cache=cache)
 

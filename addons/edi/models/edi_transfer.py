@@ -64,20 +64,20 @@ class EdiTransfer(models.Model):
     )
 
     # Issue tracking used for asynchronously reporting errors
-    project_id = fields.Many2one(related="gateway_id.project_id", readonly=True)
+    project_id = fields.Many2one(related="gateway_id.project_id", readonly=True, default=None)
     issue_ids = fields.One2many(inverse_name="edi_transfer_id")
 
     @api.depends("doc_ids")
     def _compute_doc_count(self):
         """Compute number of documents (for UI display)
-        We use the read_group method to count the documents with a single grouped query,
+        We use the _read_group method to count the documents with a single grouped query,
         instead of loading every document related to the transfer."""
         EdiDocument = self.env["edi.document"]
 
-        docs_data = EdiDocument.read_group(
-            [("transfer_id", "in", self.ids)], ["transfer_id"], ["transfer_id"]
+        docs_data = EdiDocument._read_group(
+            [("transfer_id", "in", self.ids)], ["transfer_id"], ["__count"]
         )
-        doc_count_dict = {data["transfer_id"][0]: data["transfer_id_count"] for data in docs_data}
+        doc_count_dict = {transfer.id: count for transfer, count in docs_data}
         for xfer in self:
             xfer.doc_count = doc_count_dict.get(xfer.id, 0)
 

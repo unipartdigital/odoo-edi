@@ -8,6 +8,9 @@ from .. import tools
 
 _logger = logging.getLogger(__name__)
 
+# Odoo 14's models.PREFETCH_MAX, which Odoo 20 no longer has
+PREFETCH_MAX = 1000
+
 
 def add_if_not_exists(cls):
     """Patch class to add a new method"""
@@ -37,13 +40,13 @@ def add_even_if_exists(cls):
 
 
 @add_if_not_exists(models.BaseModel)
-def sliced(self, size=models.PREFETCH_MAX):
+def sliced(self, size=PREFETCH_MAX):
     """Return the recordset ``self`` split into slices of a specified size"""
     return tools.sliced(self, size=size, concat=lambda s: self.browse(x.id for x in s))
 
 
 @add_if_not_exists(models.BaseModel)
-def batched(self, size=models.PREFETCH_MAX):
+def batched(self, size=PREFETCH_MAX):
     """Return the recordset ``self`` split into batches of a specified size"""
     return tools.ranged(self.sliced(size=size))
 

@@ -11,11 +11,11 @@
 	<xpath expr="//field[@name='project_id']" position="after">
 	  <field name="use_edi_fields" invisible="1"/>
 	  <field name="edi_doc_id"
-		 attrs="{'invisible':[('use_edi_fields','=',False)]}"/>
+		 invisible="not use_edi_fields"/>
 	  <field name="edi_gateway_id"
-		 attrs="{'invisible':[('use_edi_fields','=',False)]}"/>
+		 invisible="not use_edi_fields"/>
 	  <field name="edi_transfer_id"
-		 attrs="{'invisible':[('use_edi_fields','=',False)]}"/>
+		 invisible="not use_edi_fields"/>
 	</xpath>
       </field>
     </record>

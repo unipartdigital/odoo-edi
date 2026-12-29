@@ -5,34 +5,41 @@
             <field name="sequence">80</field>
         </record>
 
-        <record model="ir.module.category" id="module_category_edi_doc">
+        <record model="res.groups.privilege" id="res_groups_privilege_edi_doc">
             <field name="name">Documents</field>
             <field name="sequence">10</field>
-            <field name="parent_id" ref="edi.module_category_edi"/>
+            <field name="category_id" ref="edi.module_category_edi"/>
         </record>
 
-        <record model="ir.module.category" id="module_category_edi_doc_type">
+        <!-- A user has one group of each privilege: support users can also edit documents -->
+        <record model="res.groups.privilege" id="res_groups_privilege_edi_doc_support">
+            <field name="name">Document Support</field>
+            <field name="sequence">15</field>
+            <field name="category_id" ref="edi.module_category_edi"/>
+        </record>
+
+        <record model="res.groups.privilege" id="res_groups_privilege_edi_doc_type">
             <field name="name">Document Types</field>
             <field name="sequence">20</field>
-            <field name="parent_id" ref="edi.module_category_edi"/>
+            <field name="category_id" ref="edi.module_category_edi"/>
         </record>
 
-        <record model="ir.module.category" id="module_category_edi_doc_autocreate">
+        <record model="res.groups.privilege" id="res_groups_privilege_edi_doc_autocreate">
             <field name="name">Autocreate</field>
             <field name="sequence">30</field>
-            <field name="parent_id" ref="edi.module_category_edi"/>
+            <field name="category_id" ref="edi.module_category_edi"/>
         </record>
 
-        <record model="ir.module.category" id="module_category_edi_gateway">
+        <record model="res.groups.privilege" id="res_groups_privilege_edi_gateway">
             <field name="name">Gateways</field>
             <field name="sequence">40</field>
-            <field name="parent_id" ref="edi.module_category_edi"/>
+            <field name="category_id" ref="edi.module_category_edi"/>
         </record>
 
-        <record model="ir.module.category" id="module_category_edi_transfer">
+        <record model="res.groups.privilege" id="res_groups_privilege_edi_transfer">
             <field name="name">Transfers</field>
             <field name="sequence">41</field>
-            <field name="parent_id" ref="edi.module_category_edi"/>
+            <field name="category_id" ref="edi.module_category_edi"/>
         </record>
 
     </data>

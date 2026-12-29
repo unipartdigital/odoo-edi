@@ -1,8 +1,8 @@
 """EDI documents"""
 
-from base64 import b64decode, b64encode
-from collections import namedtuple
+from collections import Counter, namedtuple
 import logging
+from markupsafe import Markup
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.translate import _
@@ -131,7 +131,10 @@ class EdiDocumentType(models.Model):
         string="One Document Per Attachment", help="Create one Document per attachment ", default=False
     )
 
-    _sql_constraints = [("model_uniq", "unique (model_id)", "The document model must be unique")]
+    _model_uniq = models.Constraint(
+        "unique (model_id)",
+        "The document model must be unique",
+    )
 
     @api.constrains("fail_fast", "fail_end")
     def _check_fail_configurations(self):
@@ -185,12 +188,15 @@ class EdiDocumentType(models.Model):
                 docs += doc
         return docs
 
-    def autoemit(self):
-        """Create, prepare, and execute documents with no inputs"""
+    def autoemit(self, vals=None):
+        """Create, prepare, and execute documents with no inputs
+
+        ``vals`` are additional values to create each document with.
+        """
         Document = self.env["edi.document"]
         docs = Document.browse()
         for doc_type in self:
-            doc = Document.create({"doc_type_id": doc_type.id})
+            doc = Document.create({**(vals or {}), "doc_type_id": doc_type.id})
             doc.action_execute()
             docs += doc
         return docs
@@ -227,7 +233,6 @@ class EdiDocument(models.Model):
         string="Name",
         index=True,
         copy=False,
-        states={"done": [("readonly", True)], "cancel": [("readonly", True)]},
     )
     state = fields.Selection(
         [("draft", "New"), ("cancel", "Cancelled"), ("prep", "Prepared"), ("done", "Completed")],
@@ -297,7 +302,7 @@ class EdiDocument(models.Model):
     total_records_processed = fields.Integer(string="Total records processed", compute="_compute_progress_log")
 
     # Issues (i.e. asynchronously reported errors)
-    project_id = fields.Many2one(related="doc_type_id.project_id", readonly=True)
+    project_id = fields.Many2one(related="doc_type_id.project_id", readonly=True, default=None)
     issue_ids = fields.One2many(inverse_name="edi_doc_id")
 
     # Record type names (solely for use by views)
@@ -394,11 +399,11 @@ class EdiDocument(models.Model):
 
     def copy(self, default=None):
         """Duplicate record (including input attachments)"""
-        self.ensure_one()
-        new = super().copy(default)
-        for attachment in self.input_ids.sorted("id"):
-            attachment.copy({"res_id": new.id, "datas": attachment.datas})
-        return new
+        new_docs = super().copy(default)
+        for doc, new in zip(self, new_docs):
+            for attachment in doc.input_ids.sorted("id"):
+                attachment.copy({"res_id": new.id})
+        return new_docs
 
     def lock_for_action(self):
         """Lock document"""
@@ -411,7 +416,7 @@ class EdiDocument(models.Model):
         self.ensure_one()
         if not self.input_ids:
             raise UserError(_("Missing input attachment"))
-        return ((x.name, b64decode(x.datas)) for x in self.input_ids.sorted("id"))
+        return ((x.name, x.raw.content) for x in self.input_ids.sorted("id"))
 
     def input(self):
         """Get single decoded input attachment"""
@@ -428,7 +433,7 @@ class EdiDocument(models.Model):
             {
                 "name": name,
                 "name": name,
-                "datas": b64encode(data),
+                "raw": data,
                 "res_model": "edi.document",
                 "res_field": "output_ids",
                 "res_id": self.id,
@@ -443,14 +448,14 @@ class EdiDocument(models.Model):
             with self.env.cr.savepoint():
                 summary_errors = self._execute_records()
                 if summary_errors:
-                    raise ValidationError(_("%s") % "<br/>".join(summary_errors))
+                    raise ValidationError(Markup("<br/>").join(summary_errors))
         else:
             summary_errors = self._execute_records()
             # Executing the document by ignoring the ones with error and logging
             # in audit trails all errors found.
             if summary_errors:
                 self.sudo().with_context(tracking_disable=False).message_post(
-                    body="<br/>".join(summary_errors), content_subtype="plaintext"
+                    body=Markup("<br/>").join(summary_errors)
                 )
 
     def _execute_records(self):
@@ -460,7 +465,7 @@ class EdiDocument(models.Model):
             recs = RecModel.search([("doc_id", "=", self.id)])
             with self.statistics() as stats:
                 recs.execute()
-                self.recompute()
+                self.env.flush_all()
             if not self.fail_fast:
                 recs_error = recs.filtered(lambda rc: rc.error)
                 summary_errors += recs_error.mapped("error")
@@ -484,8 +489,8 @@ class EdiDocument(models.Model):
         self.ensure_one()
         if self.processing_state != processing_state:
             self.update_processing_stats(processing_state)
-            self.processing_state = processing_state
-            if not self._context.get("bypass_edi_commit"):
+            self.processing_state = processing_state or False
+            if not self.env.context.get("bypass_edi_commit"):
                 self.env.cr.commit()
 
     def update_processing_stats(self, processing_state):
@@ -531,17 +536,8 @@ class EdiDocument(models.Model):
         the document's totals as the calls are from linked (multiple) record type objects.
         """
         self.ensure_one()
-        towrite = self.env.all.towrite.copy()
-        tocompute = self.env.all.tocompute.copy()
-        # TODO: use `with api.Environment.manage():` instead of towrite/tocompute manipulation
         with self.pool.cursor() as temp_cr:
-            # NOTE: this method does a commit using another cursor, but it is called from inside a
-            # savepoint. Odoo core has a bug that it commits all pending writes without considering
-            # the cursor. To work around, clear the pending writes & computes here; write the progress
-            # and commit; then restore those after.
             temp_self = self.with_env(self.env(cr=temp_cr))
-            temp_self.env.all.towrite.clear()
-            temp_self.env.all.tocompute.clear()
 
             EDIDocProgress = temp_self.env["edi.document.progress"]
             edi_progress = EDIDocProgress.search([("doc_id", "=", temp_self.id)])
@@ -563,10 +559,6 @@ class EdiDocument(models.Model):
                 edi_progress.write(vals)
             except:
                 temp_cr.rollback()
-
-        # Restore the original records to write in the main transcation
-        self.env.all.towrite = towrite
-        self.env.all.tocompute = tocompute
 
     def reset_progress(self):
         # Reset the existing log messages. Passing no parameters will reset all progress information
@@ -603,7 +595,7 @@ class EdiDocument(models.Model):
             with self.statistics() as stats, self.env.cr.savepoint():
                 self.prepare_date = fields.Datetime.now()
                 DocModel.with_env(env).prepare(self.with_env(env))
-                self.recompute()
+                self.env.flush_all()
         except Exception as err:
             self.commit_processing_state_change()
             self.raise_issue(_("Preparation failed: %s"), err)
@@ -674,7 +666,7 @@ class EdiDocument(models.Model):
             # pylint: disable=broad-except
             with self.statistics() as stats, self.env.cr.savepoint():
                 DocModel.with_env(env).execute(self.with_env(env))
-                self.recompute()
+                self.env.flush_all()
         except Exception as err:
             self.commit_processing_state_change()
             self.raise_issue(_("Execution failed: %s"), err)
@@ -770,7 +762,6 @@ class EdiDocument(models.Model):
                         f"Not processing {self.name}, waiting for previous documents: "
                         f"{', '.join([doc['name'] for doc in previous_docs])}"
                     ),
-                    content_subtype="plaintext",
                 )
                 return False
         return True
@@ -850,6 +841,30 @@ class EdiDocumentModel(models.AbstractModel):
         return method
 
     @api.model
+    def check_headings(self, fieldnames, expected, optional=(), allow_extra=False):
+        """Check the headings of an input file
+
+        Raises an error listing the headings that are missing,
+        duplicated, or neither expected nor optional.  Headings that are
+        neither are accepted with ``allow_extra``.
+        """
+        # The csv module gives no headings (None) for an empty file
+        counts = Counter(fieldnames or [])
+        problems = [(_("Missing headings: %s"), set(expected) - set(counts))]
+        if not allow_extra:
+            problems.append(
+                (_("Unexpected headings: %s"), set(counts) - set(expected) - set(optional))
+            )
+        problems.append((_("Duplicated headings: %s"), {x for x, n in counts.items() if n > 1}))
+        msgs = [
+            message % ", ".join(repr(x) for x in sorted(headings))
+            for message, headings in problems
+            if headings
+        ]
+        if msgs:
+            raise UserError("\n".join(msgs))
+
+    @api.model
     def prepare(self, _doc):
         """Prepare document"""
         pass
@@ -924,13 +939,10 @@ class EdiDocumentStats(models.Model):
         store=True, readonly=True, help="Total processing time in hours"
     )
 
-    _sql_constraints = [
-        (
-            "doc_state_uniq",
-            "unique (doc_id, state)",
-            "Only one record for a document in a particular state allowed",
-        )
-    ]
+    _doc_state_uniq = models.Constraint(
+        "unique (doc_id, state)",
+        "Only one record for a document in a particular state allowed",
+    )
 
     @api.depends("time_start", "time_end")
     def _compute_total_time(self):

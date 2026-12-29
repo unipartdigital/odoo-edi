@@ -22,7 +22,7 @@ Key Features
 * Process EDI documents via XML-RPC interface
 * Handle errors via Odoo issue tracker
     """,
-    "version": "0.1",
+    "version": "20.0.1.0.0",
     "depends": ["project"],
     "external_dependencies": {"python": ["paramiko", "ply"]},
     "author": "Michael Brown <mbrown@fensystems.co.uk>",
@@ -30,7 +30,7 @@ Key Features
     "data": [
         "data/ir_module_category_data.xml",
         "security/res_groups.xml",
-        "security/ir.model.access.csv",
+        "security/ir.access.csv",
         "data/project_issue_data.xml",
         "data/edi_document_data.xml",
         "data/edi_gateway_local_data.xml",
@@ -45,7 +45,6 @@ Key Features
         "views/edi_gateway_views.xml",
         "views/edi_gateway_path_views.xml",
         "views/edi_partner_views.xml",
-        "views/edi_partner_title_views.xml",
         "views/edi_raw_views.xml",
         "views/edi_record_type_views.xml",
         "views/edi_transfer_views.xml",
@@ -56,5 +55,10 @@ Key Features
         "wizard/edi_autocreate.xml",
         "wizard/edi_document_mass_cancel.xml",
     ],
-    "qweb": ["static/src/xml/thread.xml"],
+    "assets": {
+        "web.assets_backend": [
+            "edi/static/src/js/message_model_patch.js",
+            "edi/static/src/xml/thread.xml",
+        ],
+    },
 }

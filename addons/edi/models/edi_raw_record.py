@@ -28,7 +28,7 @@ class EdiDocument(models.Model):
             "type": "ir.actions.act_window",
             "name": self.raw_model_id.name,
             "res_model": self.raw_model_id.model,
-            "views": [(False, "tree")],
+            "views": [(False, "list")],
             "domain": [("id", "in", self.raw_ids.mapped("res_id"))],
         }
 
