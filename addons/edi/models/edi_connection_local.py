@@ -3,11 +3,11 @@
 from datetime import datetime, timedelta
 import pathlib
 import fnmatch
-import base64
 import uuid
 import logging
 import errno
 import os
+from contextlib import nullcontext
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 from odoo.tools.translate import _
@@ -47,7 +47,8 @@ class EdiConnectionLocal(models.AbstractModel):
         """Connect to local filesystem"""
         # Interestingly, this appears to be the only viably portable
         # way to construct a Path object for the filesystem root.
-        return pathlib.Path(pathlib.Path().absolute().root)
+        # Paths are not context managers since Python 3.13.
+        return nullcontext(pathlib.Path(pathlib.Path().absolute().root))
 
     @api.model
     def receive_inputs(self, conn, path, transfer):
@@ -104,13 +105,12 @@ class EdiConnectionLocal(models.AbstractModel):
             attachment_data.append(
                 {
                     "name": filepath.name,
-                    "datas": base64.b64encode(data),
+                    "raw": data,
                     "res_model": "edi.document",
                     "res_field": "input_ids",
                 }
             )
 
-            # attachment.file_size b64decodes datas and gets the length
             attachment_size = len(data)
 
             # Check received size
@@ -187,7 +187,7 @@ class EdiConnectionLocal(models.AbstractModel):
             # Write file with temporary filename
             _logger.info("%s writing %s", transfer.gateway_id.name, filepath)
             temppath = filepath.with_name(".%s~" % uuid.uuid4().hex)
-            temppath.write_bytes(base64.b64decode(attachment.datas))
+            temppath.write_bytes(attachment.raw.content)
 
             # Rename temporary file
             temppath.rename(filepath)

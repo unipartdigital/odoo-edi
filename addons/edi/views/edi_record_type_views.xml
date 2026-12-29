@@ -28,17 +28,17 @@
       </field>
     </record>
 
-    <!-- Tree view -->
+    <!-- List view -->
     <record id="record_type_tree" model="ir.ui.view">
       <field name="name">edi.record.type.tree</field>
       <field name="model">edi.record.type</field>
       <field name="arch" type="xml">
-	<tree string="EDI Record Types">
+	<list string="EDI Record Types">
 	  <field name="sequence" widget="handle"/>
 	  <field name="name"/>
 	  <field name="model_id"/>
 	  <field name="doc_type_ids" widget="many2many_tags"/>
-	</tree>
+	</list>
       </field>
     </record>
 

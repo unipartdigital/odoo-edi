@@ -1,6 +1,6 @@
 """Mail threads"""
 
-from odoo import api, models
+from odoo import models
 
 
 class MailThread(models.AbstractModel):
@@ -12,21 +12,18 @@ class MailThread(models.AbstractModel):
 
     _inherit = "mail.thread"
 
-    @api.returns('mail.message', lambda value: value.id)
     def message_post(self, *args, **kwargs):
         """Post message"""
-        if self._context.get("tracking_disable"):
-            return
+        if self.env.context.get("tracking_disable"):
+            return self.env["mail.message"]
         return super().message_post(*args, **kwargs)
 
-    def message_post_with_view(self, *args, **kwargs):
-        """Post message using a view"""
-        if self._context.get("tracking_disable"):
-            return
-        return super().message_post_with_view(*args, **kwargs)
+    def message_post_with_source(self, *args, **kwargs):
+        """Post message using a view or a template"""
+        if self.env.context.get("tracking_disable"):
+            return self.env["mail.message"]
+        return super().message_post_with_source(*args, **kwargs)
 
-    def message_post_with_template(self, *args, **kwargs):
-        """Post message using a template"""
-        if self._context.get("tracking_disable"):
-            return
-        return super().message_post_with_template(*args, **kwargs)
+    def _get_message_create_valid_field_names(self):
+        """Allow posting messages with EDI attachment audit logs"""
+        return super()._get_message_create_valid_field_names() | {"edi_attachment_audit_ids"}

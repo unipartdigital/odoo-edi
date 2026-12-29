@@ -20,8 +20,6 @@
 		<field name="doc_id"/>
 		<field name="partner_id"/>
 		<field name="full_name"/>
-		<field name="title_key"/>
-		<field name="title_id"/>
 	      </group>
 	      <group name="detail"/>
 	    </group>
@@ -30,19 +28,17 @@
       </field>
     </record>
 
-    <!-- EDI partner record tree view -->
+    <!-- EDI partner record list view -->
     <record id="partner_record_tree" model="ir.ui.view">
       <field name="name">edi.partner.record.tree</field>
       <field name="model">edi.partner.record</field>
       <field name="arch" type="xml">
-	<tree string="Partners" default_order="doc_id desc, id">
+	<list string="Partners" default_order="doc_id desc, id">
 	  <field name="doc_id"/>
 	  <field name="name"/>
 	  <field name="partner_id"/>
 	  <field name="full_name"/>
-	  <field name="title_key"/>
-	  <field name="title_id"/>
-	</tree>
+	</list>
       </field>
     </record>
 
@@ -87,16 +83,13 @@
       <field name="arch" type="xml">
 	<xpath expr="//notebook[@name='records']" position="inside">
 	  <page name="partner" string="Partners"
-		attrs="{'invisible':['!',('rec_type_names','ilike',
-		       '/edi.partner.record/')]}">
+		invisible="'/edi.partner.record/' not in (rec_type_names or '')">
 	    <field name="partner_ids" readonly="1">
-	      <tree>
+	      <list>
 		<field name="name"/>
 		<field name="partner_id"/>
 		<field name="full_name"/>
-		<field name="title_key"/>
-		<field name="title_id"/>
-	      </tree>
+	      </list>
 	    </field>
 	  </page>
 	</xpath>

@@ -8,11 +8,13 @@
       <field name="model">ir.actions.server</field>
       <field name="inherit_id" ref="base.view_server_action_form"/>
       <field name="arch" type="xml">
-	<field name="link_field_id" position="after">
-	  <field name="edi_gateway_id"
-		 attrs="{'invisible': [('state', '!=', 'edi')],
-			 'required': [('state', '=', 'edi')]}"/>
-	</field>
+	<xpath expr="//t[@name='action_content']//notebook" position="before">
+	  <group invisible="state != 'edi'">
+	    <group>
+	      <field name="edi_gateway_id" required="state == 'edi'"/>
+	    </group>
+	  </group>
+	</xpath>
       </field>
     </record>
 

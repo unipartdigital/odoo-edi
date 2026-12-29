@@ -10,49 +10,42 @@
 	<form string="EDI Document">
 	  <header>
 	    <button name="action_prepare" type="object" string="Prepare"
-            attrs="{'invisible': ['|', ('state', '!=', 'draft'),
-            ('processing_state', 'in', ('waiting', 'preparing', 'executing'))]}"
+            invisible="state != 'draft' or processing_state in ('waiting', 'preparing', 'executing')"
             class="oe_highlight"/>
 	    <button name="action_execute" type="object" string="Execute"
-            attrs="{'invisible': ['|', ('state', '!=', 'prep'),
-            ('processing_state', 'in', ('waiting', 'preparing', 'executing'))]}"
+            invisible="state != 'prep' or processing_state in ('waiting', 'preparing', 'executing')"
             class="oe_highlight"/>
 	    <button name="action_unprepare" type="object" string="Unprepare"
-		    states="prep"/>
+		    invisible="state != 'prep'"/>
 	    <button name="action_cancel" type="object" string="Cancel"
 		    class="btn-danger" confirm="Cancel this document?"
-		    states="draft,prep"/>
+		    invisible="state not in ('draft', 'prep')"/>
 	    <button name="action_close_issues" type="object"
 		    string="Close All Issues" class="btn-danger"
 		    confirm="Close all issues associated with this document?"
-		    attrs="{'invisible':[('issue_count','=',0),
-					 ('rel_issue_count','=',0)]}"/>
+		    invisible="issue_count == 0 and rel_issue_count == 0"/>
 	    <field name="state" widget="statusbar"
 		   statusbar_visible="draft,prep,done"/>
 	  </header>
 	  <sheet>
 	    <div name="button_box" class="oe_button_box">
-	      <div>
 		<button name="action_view_inputs" type="object"
-			class="oe_stat_button" icon="fa-paperclip">
+			class="oe_stat_button" icon="attach_file">
 		  <field name="input_count" widget="statinfo"
 			 string="Inputs"/>
 		</button>
 		<button name="action_view_outputs" type="object"
-			class="oe_stat_button" icon="fa-paperclip">
+			class="oe_stat_button" icon="attach_file">
 		  <field name="output_count" widget="statinfo"
 			 string="Outputs"/>
 		</button>
-	      </div>
-	      <div>
 		<button name="action_view_issues" type="object"
-			class="oe_stat_button" icon="fa-bug"
-			attrs="{'invisible':[('issue_count','=',0),
-					     ('rel_issue_count','=',0)]}">
+			class="oe_stat_button" icon="bug_report"
+			invisible="issue_count == 0 and rel_issue_count == 0">
 		  <div class="o_form_field o_stat_info">
 		    <span class="o_stat_value">
 		      <field name="issue_count" widget="statinfo" nolabel="1"/>
-		      <span attrs="{'invisible':[('rel_issue_count','=',0)]}">
+		      <span invisible="rel_issue_count == 0">
 			+
 			<field name="rel_issue_count" widget="statinfo"
 			       nolabel="1"/>
@@ -61,21 +54,20 @@
 		    <span class="o_stat_text">Issues</span>
 		  </div>
 		</button>
-	      </div>
 	    </div>
 	    <div class="oe_title">
 	      <label for="name" class="oe_edit_only"/>
 	      <h1>
-	        <field name="name" placeholder="e.g. PMD00001"/>
+	        <field name="name" placeholder="e.g. PMD00001" readonly="state in ('done', 'cancel')"/>
 	      </h1>
-	      <h2 attrs="{'invisible': [('processing_state', 'not in', ('waiting', 'preparing', 'executing'))]}">
+	      <h2 invisible="processing_state not in ('waiting', 'preparing', 'executing')">
 					<span>Processing Status: <field name="processing_state"/></span>
 	      </h2>
 	    </div>
 	    <group>
 	      <group name="basic">
 		<field name="doc_type_id"
-		       attrs="{'readonly': [('create_date','!=',False)]}"/>
+		       readonly="create_date"/>
 		<field name="gateway_id" groups="edi.group_edi_gateway_view"/>
 		<field name="transfer_id" groups="edi.group_edi_gateway_view"/>
 	      </group>
@@ -90,7 +82,7 @@
 	      <field name="note"/>
 	    </group>
 	    <notebook name="records"
-		      attrs="{'invisible':[('prepare_date','=',False)]}">
+		      invisible="not prepare_date">
 	      <field name="rec_type_names" invisible="1"/>
 	    </notebook>
 	    <notebook name="progress" groups="edi.group_edi_document_support">
@@ -103,30 +95,27 @@
 	      </page>
 	      <page name="processing_time" string="Timing">
 	        <field name="doc_stat_ids">
-	          <tree>
+	          <list>
 	            <field name="state"/>
 	            <field name="time_start"/>
 	            <field name="time_end"/>
 	            <field name="time_total" widget="float_time" options="{'displaySeconds': True}"/>
-	          </tree>
+	          </list>
 	        </field>
 	      </page>
 	    </notebook>
 	  </sheet>
-	  <div class="oe_chatter">
-            <field name="message_follower_ids" widget="mail_followers"/>
-            <field name="message_ids" widget="mail_thread"/>
-          </div>
+	  <chatter/>
 	</form>
       </field>
     </record>
 
-    <!-- Tree view -->
+    <!-- List view -->
     <record id="document_tree" model="ir.ui.view">
       <field name="name">edi.document.tree</field>
       <field name="model">edi.document</field>
       <field name="arch" type="xml">
-	<tree string="EDI Documents" default_order="id desc"
+	<list string="EDI Documents" default_order="id desc"
 	      decoration-info="state == 'draft'"
 	      decoration-muted="state == 'cancel'"
 	      decoration-danger="issue_count">
@@ -140,7 +129,7 @@
 	  <field name="create_date"/>
 	  <field name="prepare_date"/>
 	  <field name="execute_date"/>
-	</tree>
+	</list>
       </field>
     </record>
 
@@ -164,7 +153,7 @@
 	    <filter name="incomplete" string="Incomplete"
 		    domain="[('state', 'in', ['draft','prep'])]"/>
 	  </group>
-	  <group string="Group By">
+	  <group>
 	    <filter name="by_doc_type_id" string="Document Type" domain="[]"
 		    context="{'group_by': 'doc_type_id'}"/>
 	    <filter name="by_state" string="Status" domain="[]"
@@ -187,40 +176,33 @@
       <field name="arch" type="xml">
 	<kanban default_order="id desc">
 	  <templates>
-	    <t t-name="kanban-box">
-	      <div class="oe_kanban_card oe_kanban_global_click">
+	    <t t-name="card">
+	      <div class="d-flex justify-content-between">
+		<field name="name" class="fw-bold"/>
 		<div>
-		  <div class="col-xs-6">
-		    <strong><field name="name"/></strong>
-		  </div>
-		  <div class="col-xs-6">
-		    <span class="pull-right text-right">
-		      <field name="state"
-			     widget="label_selection"
-			     options="{'classes': {'draft': 'default',
-						   'cancel': 'danger',
-						   'done': 'success'}}"/>
-		      <div t-if="record.issue_count.raw_value"
-			   class="label label-warning">
-			<field name="issue_count"/>
-		      </div>
-		    </span>
-		  </div>
+		  <field name="state"
+			 widget="label_selection"
+			 options="{'classes': {'draft': 'default',
+					       'cancel': 'danger',
+					       'done': 'success'}}"/>
+		  <span t-if="record.issue_count.raw_value"
+			class="badge text-bg-warning ms-1">
+		    <field name="issue_count"/>
+		  </span>
 		</div>
-		<div class="text-muted">
-		  <div class="col-xs-12">
-		    <div><field name="doc_type_id"/></div>
-		    <div><field name="create_date"/></div>
-		  </div>
-			<div class="col-xs-12">
-				<div><span class="pull-right text-right" attrs="{'invisible': [('processing_state', 'not in', ('waiting', 'preparing', 'executing'))]}">
-					<strong>Processing Status: </strong>
-					<field name="processing_state"
-								 widget="label_selection"
-								 options="{'classes': {'waiting': 'default', 'preparing': 'warning', 'executing': 'success'}}"/>
-				</span></div>
-			</div>
-		</div>
+	      </div>
+	      <div class="text-muted">
+		<field name="doc_type_id"/>
+	      </div>
+	      <div class="text-muted">
+		<field name="create_date"/>
+	      </div>
+	      <div class="text-muted text-end"
+		   invisible="processing_state not in ('waiting', 'preparing', 'executing')">
+		<strong>Processing Status: </strong>
+		<field name="processing_state"
+		       widget="label_selection"
+		       options="{'classes': {'waiting': 'default', 'preparing': 'warning', 'executing': 'success'}}"/>
 	      </div>
 	    </t>
 	  </templates>
@@ -251,19 +233,19 @@
       </field>
     </record>
 
-    <!-- Tree view -->
+    <!-- List view -->
     <record id="document_stats_tree" model="ir.ui.view">
       <field name="name">edi.document.stats.tree</field>
       <field name="model">edi.document.stats</field>
       <field name="arch" type="xml">
-    <tree string="EDI Processing Stats" default_order="id desc" create="0" edit="0">
+    <list string="EDI Processing Stats" default_order="id desc" create="0" edit="0">
 	  <field name="doc_id"/>
 	  <field name="doc_type_id"/>
 	  <field name="state"/>
 	  <field name="time_start"/>
 	  <field name="time_end"/>
 	  <field name="time_total"/>
-	</tree>
+	</list>
       </field>
     </record>
 
@@ -287,7 +269,7 @@
 	    <filter name="executing" string="Executing"
 		    domain="[('state', '=', 'executing')]"/>
 	  </group>
-	  <group string="Group By">
+	  <group>
 	    <filter name="by_doc_id" string="Document" domain="[]"
 		    context="{'group_by': 'doc_id'}"/>
 	    <filter name="by_doc_type_id" string="Document Type" domain="[]"
@@ -305,7 +287,7 @@
       <field name="type">ir.actions.act_window</field>
       <field name="res_model">edi.document</field>
 
-      <field name="view_mode">tree,kanban,form</field>
+      <field name="view_mode">list,kanban,form</field>
       <field name="view_id" ref="document_kanban"/>
       <field name="search_view_id" ref="document_search"/>
       <field name="help" type="html">
@@ -325,7 +307,7 @@
       <field name="type">ir.actions.act_window</field>
       <field name="res_model">edi.document.stats</field>
 
-      <field name="view_mode">tree,form</field>
+      <field name="view_mode">list,form</field>
       <field name="search_view_id" ref="document_stats_search"/>
     </record>
 

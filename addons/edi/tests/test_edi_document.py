@@ -1,6 +1,7 @@
 """EDI document tests"""
 
 from odoo.exceptions import UserError, ValidationError
+from odoo.tests.common import new_test_user
 from .common import EdiCase
 
 
@@ -155,3 +156,43 @@ class TestEdiDocument(EdiCase):
         # Extensions cannot select other methods that share the prefix
         with self.assertRaisesRegex(ValidationError, "not supported"):
             DocModel.adapter_method("no", "test.record_values")
+
+    def test_copy_multiple_documents(self):
+        """Test copy several documents at once, each with its own input attachments"""
+        docs = self.doc | self.doc.copy()
+        for doc, name in zip(docs, ("save_world.txt", "destroy_world.txt")):
+            self.create_input_attachment(doc, name)
+        copies = docs.copy()
+        self.assertEqual(
+            [doc.input_ids.mapped("name") for doc in copies],
+            [["save_world.txt"], ["destroy_world.txt"]],
+        )
+
+    def test_no_messages_without_tracking(self):
+        """Test posting messages without tracking gives no message"""
+        doc = self.doc.with_context(tracking_disable=True)
+        no_message = self.env["mail.message"]
+        self.assertEqual(doc.message_post(body="Test"), no_message)
+        self.assertEqual(
+            doc.message_post_with_source("mail.message_activity_done"), no_message
+        )
+
+    def test_attachment_access(self):
+        """Test users that see document types can only access document inputs and outputs"""
+        user = new_test_user(
+            self.env, "type_viewer", groups="base.group_user,edi.group_edi_document_type_view"
+        )
+        # The context comes from the client, and must not give any access
+        context = {"default_res_model": "edi.document", "default_res_field": "input_ids"}
+        input_attachment = self.create_input_attachment(self.doc, "save_world.txt")
+        chatter_attachment = self.env["ir.attachment"].create(
+            {"name": "chatter.txt", "raw": b"x", "res_model": "edi.document", "res_id": self.doc.id}
+        )
+        for ctx in ({}, context):
+            with self.subTest(context=ctx):
+                Attachment = self.env["ir.attachment"].with_user(user).with_context(**ctx)
+                self.assertTrue(Attachment.browse(input_attachment.id).has_access("read"))
+                for operation in ("read", "write", "unlink"):
+                    self.assertFalse(
+                        Attachment.browse(chatter_attachment.id).has_access(operation)
+                    )

@@ -1,10 +1,10 @@
 """Iterator tests"""
 
-from unittest import TestCase
+from odoo.tests.common import BaseCase
 from ..tools import batched
 
 
-class TestBatched(TestCase):
+class TestBatched(BaseCase):
     """Iterator tests"""
 
     def test_basic(self):

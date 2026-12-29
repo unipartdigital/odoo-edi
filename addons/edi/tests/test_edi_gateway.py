@@ -17,6 +17,7 @@ from odoo.exceptions import UserError
 from odoo.tests import Form
 from odoo.tools import config
 from ..models import edi_gateway, edi_issues
+from ..tools import load_misc
 from .common import EdiCase, EdiTestFile
 
 
@@ -148,10 +149,7 @@ class EdiGatewayCase(EdiCase):
             }
         )
         # Spoof safety catch for this gateway, without overridding any other keys
-        if "edi" in config.misc.keys():
-            config.misc["edi"]["dummy_safety_catch"] = True
-        else:
-            config.misc["edi"] = {"dummy_safety_catch": True}
+        load_misc(config["config"]).setdefault("edi", {})["dummy_safety_catch"] = True
 
         # Create paths
         cls.path_receive = EdiPath.create(
@@ -299,7 +297,7 @@ class EdiGatewayCommonCase(EdiGatewayCase):
             )
 
         gateways = self.gateway | other_gateway | empty_gateway
-        gateways.invalidate_cache(["doc_count"])
+        gateways.invalidate_recordset(["doc_count"])
         self.assertEqual(self.gateway.doc_count, 1)
         self.assertEqual(other_gateway.doc_count, 2)
         self.assertEqual(empty_gateway.doc_count, 0)
@@ -309,7 +307,7 @@ class EdiGatewayCommonCase(EdiGatewayCase):
         EdiGateway = self.env["edi.gateway"]
 
         gateways = EdiGateway.search([])
-        gateways.invalidate_cache(["doc_count"])
+        gateways.invalidate_recordset(["doc_count"])
         # One count query per gateway, without loading any documents
         with self.assertQueryCount(len(gateways)):
             gateways.mapped("doc_count")
@@ -374,6 +372,9 @@ class EdiGatewayCommonCase(EdiGatewayCase):
 
 class EdiGatewayConnectionCase(EdiGatewayCase):
     """Base test class for EDI gateway connection models"""
+
+    # Odoo 20 only runs the tests a class defines itself by default
+    allow_inherited_tests_method = True
 
     @contextmanager
     def patch_paths(self, _path_files):
@@ -491,7 +492,7 @@ class EdiGatewayConnectionCase(EdiGatewayCase):
         """Test safety catch"""
         EdiTransfer = self.env["edi.transfer"]
         self.gateway.path_ids.unlink()
-        with patch.object(config, "get_misc", autospec=True) as mock_get_misc, patch.object(
+        with patch.object(edi_gateway, "get_misc", autospec=True) as mock_get_misc, patch.object(
             EdiTransfer.__class__, "do_transfer", autospec=True
         ) as mock_do_transfer:
 

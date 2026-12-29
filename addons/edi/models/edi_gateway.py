@@ -1,13 +1,13 @@
 """EDI gateway"""
 
-import base64
 import logging
 import os
 import paramiko
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import config
+from odoo.tools.binary import BinaryBytes
 from odoo.tools.translate import _
+from ..tools import get_misc
 
 _logger = logging.getLogger(__name__)
 
@@ -20,7 +20,7 @@ class ServerActions(models.Model):
     _inherit = "ir.actions.server"
 
     state = fields.Selection(
-        selection_add=[("edi", "EDI Transfer")], ondelete={"edi": "set default"}
+        selection_add=[("edi", "EDI Transfer")], ondelete={"edi": "cascade"}
     )
     edi_gateway_id = fields.Many2one(
         "edi.gateway", string="EDI Gateway", index=True, ondelete="cascade"
@@ -42,7 +42,7 @@ class EdiAutoAddHostKeyPolicy(paramiko.MissingHostKeyPolicy):
     def missing_host_key(self, client, hostname, key):
         if self.gw.ssh_host_key:
             # Verify host key
-            line = base64.b64decode(self.gw.ssh_host_key).decode()
+            line = self.gw.ssh_host_key.decode()
             entry = paramiko.hostkeys.HostKeyEntry.from_line(line)
             if hostname not in entry.hostnames or key != entry.key:
                 raise paramiko.BadHostKeyException(hostname, key, entry.key)
@@ -50,11 +50,11 @@ class EdiAutoAddHostKeyPolicy(paramiko.MissingHostKeyPolicy):
             # Auto-add host key
             entry = paramiko.hostkeys.HostKeyEntry([hostname], key)
             line = entry.to_line()
-            self.gw.ssh_host_key = base64.b64encode(line.encode())
+            self.gw.ssh_host_key = BinaryBytes(line.encode())
             self.gw.ssh_host_key_filename = SSH_KNOWN_HOSTS
             self.gw.message_post(
                 body=(
-                    _("Added host key for '%s' (%s)")
+                    self.gw.env._("Added host key for '%s' (%s)")
                     % (self.gw.server, self.gw.ssh_host_fingerprint)
                 )
             )
@@ -128,7 +128,7 @@ class EdiGateway(models.Model):
 
     # Authentication
     username = fields.Char(string="Username")
-    password = fields.Char(string="Password", invisible=True, copy=False)
+    password = fields.Char(string="Password", copy=False)
     config_password = fields.Char(
         string="Password (Config)",
         help="""Configuration file option holding the password
@@ -226,7 +226,7 @@ class EdiGateway(models.Model):
         """Compute SSH host key fingerprint"""
         for gw in self:
             if gw.ssh_host_key:
-                line = base64.b64decode(gw.ssh_host_key).decode()
+                line = gw.ssh_host_key.decode()
                 entry = paramiko.hostkeys.HostKeyEntry.from_line(line)
                 digest = entry.key.get_fingerprint()
                 gw.ssh_host_fingerprint = ":".join("%02x" % x for x in digest)
@@ -248,7 +248,7 @@ class EdiGateway(models.Model):
             return self.password
         if self.config_password:
             section, _sep, key = self.config_password.rpartition(".")
-            password = config.get_misc(section or "edi", key)
+            password = get_misc(section or "edi", key)
             if password is None:
                 raise UserError(_("Missing configuration option '%s'") % self.config_password)
             return password
@@ -316,7 +316,6 @@ class EdiGateway(models.Model):
             "default_model_id": self.env["ir.model"]._get_id("edi.gateway"),
             "default_state": "edi",
             "default_edi_gateway_id": self.id,
-            "default_numbercall": -1,
             "create": True,
         }
         return action
@@ -343,7 +342,7 @@ class EdiGateway(models.Model):
         transfer = EdiTransfer.create(
             {
                 "gateway_id": self.id,
-                "allow_process": self._context.get("default_allow_process", self.automatic),
+                "allow_process": self.env.context.get("default_allow_process", self.automatic),
             }
         )
         self.lock_for_transfer(transfer)
@@ -352,7 +351,7 @@ class EdiGateway(models.Model):
             # pylint: disable=broad-except
             if self.safety:
                 section, _sep, key = self.safety.rpartition(".")
-                safety = config.get_misc(section or "edi", key)
+                safety = get_misc(section or "edi", key)
                 if safety is None:
                     raise UserError(_("Missing configuration option '%s'") % self.safety)
                 if not safety:
@@ -411,6 +410,6 @@ class EdiGateway(models.Model):
         First, query jail_path. If it does not exist, return None.
         *None must be handled at the point of use.*
         """
-        jail_directory = config.get_misc("edi", "jail_path", None)
+        jail_directory = get_misc("edi", "jail_path", None)
 
         return jail_directory

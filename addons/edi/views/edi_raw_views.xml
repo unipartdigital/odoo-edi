@@ -28,17 +28,17 @@
       </field>
     </record>
 
-    <!-- EDI raw record tree view -->
+    <!-- EDI raw record list view -->
     <record id="raw_record_tree" model="ir.ui.view">
       <field name="name">edi.raw.record.tree</field>
       <field name="model">edi.raw.record</field>
       <field name="arch" type="xml">
-	<tree string="Raw Records" default_order="doc_id desc, id">
+	<list string="Raw Records" default_order="doc_id desc, id">
 	  <field name="doc_id"/>
 	  <field name="name"/>
 	  <field name="model_id"/>
 	  <field name="res_id"/>
-	</tree>
+	</list>
       </field>
     </record>
 
@@ -80,19 +80,18 @@
       <field name="arch" type="xml">
 	<xpath expr="//notebook[@name='records']" position="inside">
 	  <page name="raw" string="Raw Records"
-		attrs="{'invisible':['!',('rec_type_names','ilike',
-		       '/edi.raw.record/')]}">
-	    <group attrs="{'invisible':[('raw_count','=',0)]}">
+		invisible="'/edi.raw.record/' not in (rec_type_names or '')">
+	    <group invisible="raw_count == 0">
 	      <group>
 		<field name="raw_model_id"/>
 		<field name="raw_count" string="Record Count"/>
 	      </group>
 	      <group>
-		<button name="action_view_raw" type="object" icon="fa-bars"
+		<button name="action_view_raw" type="object" icon="menu"
 			string="View Records" class="btn-primary"/>
 	      </group>
 	    </group>
-	    <group attrs="{'invisible':[('raw_count','!=',0)]}">
+	    <group invisible="raw_count != 0">
 	      <field name="raw_index_content"/>
 	    </group>
 	  </page>

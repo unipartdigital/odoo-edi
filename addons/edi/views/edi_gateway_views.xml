@@ -13,62 +13,55 @@
 	    <button name="action_transfer" type="object"
 		    string="Transfer" class="oe_highlight"
 		    groups="edi.group_edi_transfer_create"
-		    attrs="{'invisible':[('can_initiate','=',False)]}"/>
+		    invisible="not can_initiate"/>
 	    <button name="action_test" type="object"
 		    string="Test Connection"
-		    attrs="{'invisible':[('can_initiate','=',False)]}"/>
+		    invisible="not can_initiate"/>
 	    <button name="action_transfer" type="object"
 		    string="Receive Only"
 		    groups="edi.group_edi_transfer_create"
 		    context="{'default_allow_process': False,
 			      'default_allow_send': False}"
-		    attrs="{'invisible':[('can_initiate','=',False)]}"/>
+		    invisible="not can_initiate"/>
 	    <button name="action_transfer" type="object"
 		    string="Send Only"
 		    groups="edi.group_edi_transfer_create"
 		    context="{'default_allow_receive': False,
 			      'default_allow_process': False}"
-		    attrs="{'invisible':[('can_initiate','=',False)]}"/>
+		    invisible="not can_initiate"/>
 	    <button name="action_close_issues" type="object"
 		    string="Close All Issues" class="btn-danger"
 		    confirm="Close all issues associated with this gateway?"
-		    attrs="{'invisible':[('issue_count','=',0),
-					 ('rel_issue_count','=',0)]}"/>
+		    invisible="issue_count == 0 and rel_issue_count == 0"/>
 	  </header>
 	  <sheet>
 	    <div name="button_box" class="oe_button_box">
-	      <div>
 		<button name="action_view_paths" type="object"
-			class="oe_stat_button" icon="fa-folder-open">
+			class="oe_stat_button" icon="folder_open" icon_class="oi-filled">
 		  <field name="path_count" widget="statinfo" string="Paths"/>
 		</button>
 		<button name="action_view_cron" type="object"
-			class="oe_stat_button" icon="fa-clock-o">
+			class="oe_stat_button" icon="schedule">
 		  <field name="cron_count" widget="statinfo"
 			 string="Schedules"/>
 		</button>
-	      </div>
-	      <div>
 		<button name="action_view_transfers" type="object"
-			class="oe_stat_button" icon="fa-exchange">
+			class="oe_stat_button" icon="swap_horiz">
 		  <field name="transfer_count" widget="statinfo"
 			 string="Transfers"/>
 		</button>
 		<button name="action_view_docs" type="object"
-			class="oe_stat_button" icon="fa-file-text-o">
+			class="oe_stat_button" icon="article">
 		  <field name="doc_count" widget="statinfo"
 			 string="Documents"/>
 		</button>
-	      </div>
-	      <div>
 		<button name="action_view_issues" type="object"
-			class="oe_stat_button" icon="fa-bug"
-			attrs="{'invisible':[('issue_count','=',0),
-					     ('rel_issue_count','=',0)]}">
+			class="oe_stat_button" icon="bug_report"
+			invisible="issue_count == 0 and rel_issue_count == 0">
 		  <div class="o_form_field o_stat_info">
 		    <span class="o_stat_value">
 		      <field name="issue_count" widget="statinfo" nolabel="1"/>
-		      <span attrs="{'invisible':[('rel_issue_count','=',0)]}">
+		      <span invisible="rel_issue_count == 0">
 			+
 			<field name="rel_issue_count" widget="statinfo"
 			       nolabel="1"/>
@@ -77,7 +70,6 @@
 		  <span class="o_stat_text">Issues</span>
 		  </div>
 		</button>
-	      </div>
 	    </div>
 	    <div class="oe_title">
 	      <label for="name" class="oe_edit_only"/>
@@ -111,20 +103,17 @@
 	      </group>
 	    </group>
 	  </sheet>
-	  <div class="oe_chatter">
-            <field name="message_follower_ids" widget="mail_followers"/>
-            <field name="message_ids" widget="mail_thread"/>
-          </div>
+	  <chatter/>
 	</form>
       </field>
     </record>
 
-    <!-- Tree view -->
+    <!-- List view -->
     <record id="gateway_tree" model="ir.ui.view">
       <field name="name">edi.gateway.tree</field>
       <field name="model">edi.gateway</field>
       <field name="arch" type="xml">
-	<tree string="EDI Gateways"
+	<list string="EDI Gateways"
 	      decoration-danger="issue_count">
 	  <field name="name"/>
 	  <field name="model_id"/>
@@ -133,7 +122,7 @@
 	  <field name="username"/>
 	  <field name="issue_count"/>
 	  <field name="last_transfer_id"/>
-	</tree>
+	</list>
       </field>
     </record>
 
@@ -152,7 +141,7 @@
 	    <filter name="issues" string="Has Issues"
 		    domain="[('issue_count', '!=', 0)]"/>
 	  </group>
-	  <group string="Group By">
+	  <group>
 	    <filter name="by_model_id" string="Connection Model" domain="[]"
 		    context="{'group_by': 'model_id'}"/>
 	    <filter name="by_server" string="Server Address" domain="[]"

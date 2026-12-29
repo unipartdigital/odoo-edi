@@ -1,33 +1,30 @@
 <?xml version="1.0"?>
-<templates>
+<templates xml:space="preserve">
 
   <!-- Attachment audit information template -->
-  <t t-name="edi.ChatThread.AttachmentAudit">
+  <t t-name="edi.Message.AttachmentAudit">
     <div>
-      <table class="table table-condensed">
+      <table class="table table-sm">
 	<tr>
 	  <th>Name</th>
 	  <th>Size</th>
 	  <th>Checksum</th>
 	</tr>
-	<t t-foreach="message.edi_attachment_audit_ids" t-as="value">
-	  <tr>
-	    <td><span t-esc="value.name"/></td>
-	    <td><span t-esc="value.file_size"/></td>
-	    <td><span t-esc="value.checksum"/></td>
-	  </tr>
-	</t>
+	<tr t-foreach="this.message.edi_attachment_audit_ids" t-as="value" t-key="value.id">
+	  <td><span t-out="value.name"/></td>
+	  <td><span t-out="value.file_size"/></td>
+	  <td><span t-out="value.checksum"/></td>
+	</tr>
       </table>
     </div>
   </t>
 
   <!-- Add attachment audit information to mail message -->
-  <t t-extend="mail.ChatThread.Message">
-    <t t-jquery="div > div:has(.o_mail_info)" t-operation="append">
-      <t t-if="message.edi_attachment_audit_ids">
-	<t t-call="edi.ChatThread.AttachmentAudit"/>
-      </t>
-    </t>
+  <t t-inherit="mail.Message" t-inherit-mode="extension">
+    <xpath expr="//*[@name='after-reactions']" position="after">
+      <t t-if="this.message.edi_attachment_audit_ids.length"
+	 t-call="edi.Message.AttachmentAudit"/>
+    </xpath>
   </t>
 
 </templates>

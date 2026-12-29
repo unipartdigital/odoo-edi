@@ -1,6 +1,5 @@
 """EDI Mail connection tests"""
 
-import base64
 import pathlib
 from unittest.mock import patch
 from . import test_edi_gateway
@@ -23,6 +22,10 @@ class TestEdiConnectionMail(test_edi_gateway.EdiGatewayConnectionCase):
             }
         )
         cls.path_send.path = "eve@example.com"
+        cls.mail_server = cls.env["ir.mail_server"].create(
+            {"name": "Test mail server", "smtp_host": "mail.example.com"}
+        )
+        cls.env.ref("edi.mail_template").mail_server_id = cls.mail_server
 
     def patch_paths(self, _path_files):
         """Patch EDI paths to include specified test files
@@ -59,10 +62,13 @@ class TestEdiConnectionMail(test_edi_gateway.EdiGatewayConnectionCase):
             (
                 mail.email_to,
                 frozenset(
-                    (attachment.name, base64.b64decode(attachment.datas))
+                    (attachment.name, attachment.raw.content)
                     for attachment in mail.attachment_ids
                 ),
             )
             for (mail, *args), kwargs in ctx.call_args_list
         )
         self.assertEqual(actual, expected)
+        # The mail server of the template is used
+        for (mail, *_args), _kwargs in ctx.call_args_list:
+            self.assertEqual(mail.mail_server_id, self.mail_server)

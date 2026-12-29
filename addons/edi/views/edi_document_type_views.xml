@@ -26,8 +26,8 @@
 							</group>
 							<group name="issues" string="Issues">
 								<field name="project_id"/>
-								<field name="fail_fast" attrs="{'invisible': [('fail_end', '=', True)]}"/>
-								<field name="fail_end" attrs="{'invisible': [('fail_fast', '=', True)]}"/>
+								<field name="fail_fast" invisible="fail_end"/>
+								<field name="fail_end" invisible="fail_fast"/>
 							</group>
 							<group name="extras" string="Extras"/>
 						</group>
@@ -36,17 +36,17 @@
 			</field>
 		</record>
 
-		<!-- Tree view -->
+		<!-- List view -->
 		<record id="document_type_tree" model="ir.ui.view">
 			<field name="name">edi.document.type.tree</field>
 			<field name="model">edi.document.type</field>
 			<field name="arch" type="xml">
-				<tree string="EDI Document Types">
+				<list string="EDI Document Types">
 					<field name="sequence" widget="handle"/>
 					<field name="name"/>
 					<field name="model_id"/>
 					<field name="rec_type_ids" widget="many2many_tags"/>
-				</tree>
+				</list>
 			</field>
 		</record>
 

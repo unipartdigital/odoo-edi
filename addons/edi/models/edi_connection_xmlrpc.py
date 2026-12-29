@@ -1,5 +1,6 @@
 """EDI XML-RPC connection"""
 
+import base64
 import fnmatch
 import logging
 from odoo import api, models
@@ -49,7 +50,7 @@ class EdiConnectionXMLRPC(models.AbstractModel):
                 attachment_data.append(
                     {
                         "name": str(f["name"]),
-                        "datas": str(f["data"]),
+                        "raw": base64.b64decode(str(f["data"])),
                         "res_model": "edi.document",
                         "res_field": "input_ids",
                     }
@@ -93,5 +94,5 @@ class EdiConnectionXMLRPC(models.AbstractModel):
             )
 
         # Create output files from attachments
-        conn[path.path] += [{"name": x.name, "data": x.datas} for x in outputs]
+        conn[path.path] += [{"name": x.name, "data": x.raw.to_base64()} for x in outputs]
         return outputs

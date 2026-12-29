@@ -105,7 +105,7 @@ class TestEdiDocumentMassCancel(EdiCase):
             {
                 "login": "mass cancel user",
                 "name": "Mass Cancel User",
-                "groups_id": [(6, 0, self.env.ref("base.group_user").ids)],
+                "group_ids": [(6, 0, self.env.ref("base.group_user").ids)],
             }
         )
         self.assertFalse(user.has_group("base.group_system"))

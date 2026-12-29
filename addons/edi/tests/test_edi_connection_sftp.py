@@ -1,9 +1,9 @@
 """EDI SFTP connection tests"""
 
-import base64
 from contextlib import contextmanager
 import os
 import paramiko
+from odoo.tools.binary import BinaryBytes
 from . import test_edi_gateway
 
 
@@ -73,7 +73,7 @@ class TestEdiConnectionSFTP(test_edi_gateway.EdiGatewayFileSystemCase):
                 "server": "dummy",
                 "username": "user",
                 "password": "pass",
-                "ssh_host_key": base64.b64encode(
+                "ssh_host_key": BinaryBytes(
                     cls.files.joinpath("ssh_known_hosts").read_bytes()
                 ),
             }

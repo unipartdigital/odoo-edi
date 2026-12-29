@@ -4,6 +4,9 @@ from odoo.tools.translate import _
 
 import fnmatch
 
+EDI_DOC_MODEL = "edi.document"
+EDI_DOC_FIELDS = {"input_ids", "output_ids"}
+
 
 class IrAttachment(models.Model):
 
@@ -12,45 +15,60 @@ class IrAttachment(models.Model):
     @api.model
     def init(self):
         super().init()
-        self._cr.execute("""
+        self.env.cr.execute("""
             CREATE INDEX IF NOT EXISTS idx_ir_attachment_lookup
             ON ir_attachment (name, res_model, res_field, file_size)
             WHERE res_id IS NOT NULL
         """)
 
-    @api.model
-    def check(self, mode, values=None):
+    def _is_edi_access_allowed(self):
         """
-        Extend to bypass check for EDI Document attachments when the user is accessing
+        Return True when the user is accessing input/outputs of EDI Documents and has access
+        to EDI Documents
+
+        The context tells which attachments are being created. It comes from the client, so
+        it must not decide on the access to existing attachments.
+        """
+        if not self.env.user.has_group("edi.group_edi_document_type_view"):
+            return False
+        if not self:
+            return (
+                self.env.context.get("default_res_model") == EDI_DOC_MODEL
+                and self.env.context.get("default_res_field") in EDI_DOC_FIELDS
+            )
+        return all(
+            attachment.res_model == EDI_DOC_MODEL and attachment.res_field in EDI_DOC_FIELDS
+            for attachment in self.sudo()
+        )
+
+    def _compute_res_access(self, operation):
+        """
+        Extend to allow access to EDI Document attachments when the user is accessing
         input/outputs, so long as the user has access to EDI Documents
         """
-        if not self.env.is_superuser():
-            edi_doc_model = "edi.document"
-            edi_doc_fields = ["input_ids", "output_ids"]
+        super()._compute_res_access(operation)
+        if self.env.user.has_group("edi.group_edi_document_type_view"):
+            for attachment in self:
+                if (
+                    attachment.res_model == EDI_DOC_MODEL
+                    and attachment.res_field in EDI_DOC_FIELDS
+                ):
+                    attachment[f"res_access_{operation}"] = True
 
-            default_res_model = self.env.context.get("default_res_model")
-            default_res_field = self.env.context.get("default_res_field")
-
-            res_models = list(dict.fromkeys(self.sudo().mapped("res_model")))
-            res_fields = list(dict.fromkeys(self.sudo().mapped("res_field")))
-
-            if (
-                self.env.user.has_group("edi.group_edi_document_type_view")
-                and (
-                    (res_models and len(res_models) == 1 and res_models[0] == edi_doc_model)
-                    or default_res_model == edi_doc_model
-                )
-                and (
-                    (
-                        len(res_fields) <= len(edi_doc_fields)
-                        and all([field in edi_doc_fields for field in res_fields])
-                    )
-                    or default_res_field in edi_doc_fields
-                )
-            ):
-                return True
-
-        return super().check(mode=mode, values=values)
+    def _inaccessible_comodel_records(self, model_and_ids, operation):
+        """
+        Extend to bypass the check of the EDI Document when the user is creating or changing
+        input/outputs, so long as the user has access to EDI Documents
+        """
+        if (
+            not self.env.su
+            and model_and_ids.get(EDI_DOC_MODEL)
+            and self._is_edi_access_allowed()
+        ):
+            model_and_ids = {
+                model: ids for model, ids in model_and_ids.items() if model != EDI_DOC_MODEL
+            }
+        return super()._inaccessible_comodel_records(model_and_ids, operation)
 
     @api.constrains("res_model")
     def check_filename(self):

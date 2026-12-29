@@ -2,7 +2,8 @@
 
 import logging
 from odoo import api, fields, models
-from odoo.osv import expression
+from odoo.api import NewId
+from odoo.fields import Domain
 
 from odoo.exceptions import ValidationError
 from ..tools import batched, Comparator
@@ -104,18 +105,15 @@ class EdiSyncRecord(models.AbstractModel):
     _inherit = "edi.record"
     _description = "EDI Synchronizer Record"
 
-    _sql_constraints = [
-        (
-            "doc_name_uniq",
-            "unique (doc_id, name)",
-            "Each synchronizer key may appear at most once per document",
-        )
-    ]
+    _doc_name_uniq = models.Constraint(
+        "unique (doc_id, name)",
+        "Each synchronizer key may appear at most once per document",
+    )
 
     @api.model
-    def _setup_complete(self):
+    def _post_model_setup__(self):
         """Complete the model setup"""
-        super()._setup_complete()
+        super()._post_model_setup__()
         cls = type(self)
         domain = cls._edi_sync_domain
         if domain is None and cls._edi_sync_target is not None:
@@ -140,7 +138,7 @@ class EdiSyncRecord(models.AbstractModel):
         Target = self.browse()[self._edi_sync_target].with_context(active_test=False)
         key = self._edi_sync_via
         targets = Target.search(
-            expression.AND(
+            Domain.AND(
                 [[(key, "in", [x["name"] for x in vlist])], self._edi_sync_domain_call()]
             )
         )
@@ -174,7 +172,8 @@ class EdiSyncRecord(models.AbstractModel):
         target record.
         """
         self.ensure_one()
-        record_vals = self.copy_data()[0]
+        # Give the name, as Odoo 20 would add "(copy)" to it
+        record_vals = self.copy_data({"name": self.name})[0]
         del record_vals["doc_id"]
         del record_vals[self._edi_sync_target]
         return record_vals
@@ -185,7 +184,7 @@ class EdiSyncRecord(models.AbstractModel):
         disabled."""
         if threshold and threshold <= value:
             value = 0
-            self.invalidate_cache()
+            self.env.invalidate_all()
 
         return value
 
@@ -273,7 +272,7 @@ class EdiSyncRecord(models.AbstractModel):
                 # Elide EDI records that are duplicates of earlier records
                 if produced is not None:
                     frozen_record_vals = frozenset(
-                        (k, v) for k, v in record_vals.items() if not isinstance(v, models.NewId)
+                        (k, v) for k, v in record_vals.items() if not isinstance(v, NewId)
                     )
                     if frozen_record_vals in produced:
                         continue
@@ -398,13 +397,15 @@ class EdiSyncRecord(models.AbstractModel):
                                     with self.env.cr.savepoint():
                                         rec[target].write(changed_vals)
                                 except (ValidationError, IntegrityError) as ex:
-                                    rec[target].invalidate_cache()
+                                    # The savepoint flushed what was pending before the
+                                    # write, so only the rejected values are dropped
+                                    rec[target].invalidate_recordset(flush=False)
                                     if hasattr(ex, "pgerror"):
                                         error_name = ex.pgerror
                                     else:
-                                        error_name = ex.name
+                                        error_name = ex.args[0]
                                     rec.set_error_message(error_name, "update")
-                    self.recompute()
+                    self.env.flush_all()
                 self.log_progress(
                     doc,
                     "%s updated %s %d-%d in %.2fs, %d excess queries" \
@@ -465,7 +466,7 @@ class EdiSyncRecord(models.AbstractModel):
                                 if hasattr(ex, "pgerror"):
                                     error_name = ex.pgerror
                                 else:
-                                    error_name = ex.name
+                                    error_name = ex.args[0]
                                 rec.set_error_message(error_name, "create")
                                 bad_recs |= rec
                         if bad_recs:
@@ -473,7 +474,7 @@ class EdiSyncRecord(models.AbstractModel):
 
                     for rec, created in zip(batch, targets):
                         rec[target] = created
-                    self.recompute()
+                    self.env.flush_all()
                 self.log_progress(
                     doc,
                     "%s created %s %d-%d in %.2fs, %d excess queries" \
@@ -505,17 +506,8 @@ class EdiSyncRecord(models.AbstractModel):
         """
         Error message which is caught in exception from ValidationError or IntegrityError
         """
-        towrite = self.env.all.towrite.copy()
-        tocompute = self.env.all.tocompute.copy()
-        with self.pool.cursor() as temp_cr:
-            temp_self = self.with_env(self.env(cr=temp_cr))
-            temp_self.env.all.towrite.clear()
-            temp_self.env.all.tocompute.clear()
-            self.error = error_message
-            _logger.exception("Failed to %s for %r, %s", log_mode, self, self.name)
-        # Restore the original records to write in the main transaction
-        self.env.all.towrite = towrite
-        self.env.all.tocompute = tocompute
+        self.error = error_message
+        _logger.exception("Failed to %s for %r, %s", log_mode, self, self.name)
 
 
 class EdiDeactivatorRecord(models.AbstractModel):

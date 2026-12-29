@@ -13,17 +13,14 @@ class Message(models.Model):
 
     edi_attachment_audit_ids = fields.One2many("edi.attachment.audit", "mail_message_id")
 
-    def message_format(self):
+    def _store_extra_fields(self, res, *, format_reply):
         """Add attachment audit information to mail messages"""
-        values = super().message_format()
-        for value in values:
-            msg = self.browse(value["id"])
-            if msg.edi_attachment_audit_ids:
-                edi_attachment_audit_ids = msg.edi_attachment_audit_ids.read(
-                    ["name", "file_size", "checksum"]
-                )
-                value["edi_attachment_audit_ids"] = edi_attachment_audit_ids
-        return values
+        super()._store_extra_fields(res, format_reply=format_reply)
+        res.many(
+            "edi_attachment_audit_ids",
+            ["name", "file_size", "checksum"],
+            predicate=lambda msg: msg.edi_attachment_audit_ids,
+        )
 
 
 class EdiAttachmentAudit(models.Model):

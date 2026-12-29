@@ -2,13 +2,16 @@
 
 import traceback
 import logging
+from markupsafe import Markup
 from odoo import api, fields, models
 from odoo.exceptions import UserError
-from odoo.tools import html_escape
 
 _logger = logging.getLogger(__name__)
 
 CLOSE_ISSUES_BATCH_SIZE = 1000
+
+# Issues are open until they reach a folded stage
+OPEN_ISSUES_DOMAIN = ["|", ("stage_id.fold", "=", False), ("stage_id", "=", False)]
 
 EDI_FIELD_MAP = [(field, ("edi_%s" % field)) for field in ("doc_id", "gateway_id", "transfer_id")]
 
@@ -31,8 +34,8 @@ def compute_issue_counts(records, field_map):
     domain = [(inverse, "in", records.ids)] + issue_field.domain
 
     def count_by_record(extra_domain):
-        groups = ProjectTask.read_group(domain + extra_domain, [inverse], [inverse])
-        return {group[inverse][0]: group["%s_count" % inverse] for group in groups}
+        groups = ProjectTask._read_group(domain + extra_domain, [inverse], ["__count"])
+        return {record.id: count for record, count in groups}
 
     open_counts = count_by_record([])
     # Without related fields every open issue is an own issue
@@ -50,6 +53,18 @@ class Project(models.Model):
     _inherit = "project.project"
 
     use_edi_fields = fields.Boolean(string="Use EDI Fields", default=False)
+
+    def _get_closed_issue_vals(self):
+        """Get the values to close issues with
+
+        Issues move to the first folded stage of the project. Odoo 20 does
+        not close a task by its stage any more, but by its state.
+        """
+        self.ensure_one()
+        stage = self.env["project.task.type"].search(
+            [("project_ids", "=", self.id), ("fold", "=", True)], order="sequence", limit=1
+        )
+        return {"stage_id": stage.id, "state": "1_done"}
 
 
 class ProjectTask(models.Model):
@@ -85,6 +100,15 @@ class ProjectTask(models.Model):
         edi_issues.update(dict.fromkeys(names, 0.0))
         super(ProjectTask, self - edi_issues)._compute_elapsed()
 
+    @api.model
+    def _sanitize_description(self, description):
+        """Get a description as it is stored, to search for it
+
+        Unlike Odoo 14, Odoo 20 does not sanitize the value that an HTML
+        field is compared with, so e.g. escaped quotes would never match.
+        """
+        return self._fields["description"].convert_to_column(description, self)
+
 
 class BaseIssue(models.AbstractModel):
     """Base Issue-Tracked Object"""
@@ -102,7 +126,7 @@ class BaseIssue(models.AbstractModel):
     issue_ids = fields.One2many(
         "project.task",
         string="Issues",
-        domain=["|", ("stage_id.fold", "=", False), ("stage_id", "=", False)],
+        domain=OPEN_ISSUES_DOMAIN,
     )
     issue_count = fields.Integer(string="Issue Count", compute="_compute_issue_counts", store=True)
     rel_issue_count = fields.Integer(
@@ -147,11 +171,11 @@ class BaseIssue(models.AbstractModel):
         vals = self._issue_vals()
 
         if hasattr(err, "collected_exceptions"):
-            description = "<pre>%s</pre>" % (html_escape(err.collected_exceptions),)
+            description = Markup("<pre>%s</pre>") % (err.collected_exceptions,)
         else:
             tbe = traceback.TracebackException.from_exception(err)
             trace = "".join(tbe.format())
-            description = "<pre>%s</pre>" % (html_escape(trace),)
+            description = Markup("<pre>%s</pre>") % (trace,)
 
         vals["name"] = f"{fmt} " % self.name
         vals["description"] = description
@@ -161,9 +185,9 @@ class BaseIssue(models.AbstractModel):
             [
                 ("project_id", "=", self.project_id.id),
                 (base_field, "=", self.id),
-                ("description", "=", description),
-                ("is_closed", "=", False),
+                ("description", "=", ProjectTask._sanitize_description(description)),
             ]
+            + OPEN_ISSUES_DOMAIN
         )
         if issue_exists:
             _logger.warning(
@@ -188,21 +212,19 @@ class BaseIssue(models.AbstractModel):
 
         _logger.error(description)
         if not isinstance(err, UserError):
-            issue.message_post(body=description, content_subtype="plaintext")
+            issue.message_post(body=description)
             for thread in threads:
-                thread.sudo().message_post(body=description, content_subtype="plaintext")
+                thread.sudo().message_post(body=description)
 
         # Add summary
         for thread in threads:
-            thread.sudo().message_post(body=(fmt % title), content_subtype="plaintext")
+            thread.sudo().message_post(body=(Markup(fmt) % title))
         return issue
 
     def close_issues(self):
         """Close all open issues"""
         for issue in self.mapped('issue_ids'):
-            closed = issue.stage_find(issue.project_id.id,
-                                      [('fold', '=', True)])
-            issue.stage_id = closed
+            issue.write(issue.project_id._get_closed_issue_vals())
 
     def action_view_issues(self):
         """View open issues"""
@@ -241,7 +263,7 @@ class EdiIssue(models.AbstractModel):
     issue_ids = fields.One2many(
         "project.task",
         string="Issues",
-        domain=["|", ("stage_id.fold", "=", False), ("stage_id", "=", False)],
+        domain=OPEN_ISSUES_DOMAIN,
     )
     issue_count = fields.Integer(string="Issue Count", compute="_compute_issue_counts", store=True)
     rel_issue_count = fields.Integer(
@@ -284,11 +306,11 @@ class EdiIssue(models.AbstractModel):
         vals = self._issue_vals()
 
         if hasattr(err, "collected_exceptions"):
-            description = "<pre>%s</pre>" % (html_escape(err.collected_exceptions),)
+            description = Markup("<pre>%s</pre>") % (err.collected_exceptions,)
         else:
             tbe = traceback.TracebackException.from_exception(err)
             trace = "".join(tbe.format())
-            description = "<pre>%s</pre>" % (html_escape(trace),)
+            description = Markup("<pre>%s</pre>") % (trace,)
 
         vals["name"] = f"{fmt} " % self.name
         vals["description"] = description
@@ -298,9 +320,9 @@ class EdiIssue(models.AbstractModel):
             [
                 ("project_id", "=", self.project_id.id),
                 (base_field, "=", self.id),
-                ("description", "=", description),
-                ("is_closed", "=", False),
+                ("description", "=", ProjectTask._sanitize_description(description)),
             ]
+            + OPEN_ISSUES_DOMAIN
         )
         if issue_exists:
             _logger.warning(
@@ -325,13 +347,13 @@ class EdiIssue(models.AbstractModel):
         # Add traceback if applicable
         _logger.error(description)
         if not isinstance(err, UserError):
-            issue.message_post(body=description, content_subtype="plaintext")
+            issue.message_post(body=description)
             for thread in threads:
-                thread.sudo().message_post(body=description, content_subtype="plaintext")
+                thread.sudo().message_post(body=description)
 
         # Add summary
         for thread in threads:
-            thread.sudo().message_post(body=(fmt % title), content_subtype="plaintext")
+            thread.sudo().message_post(body=(Markup(fmt) % title))
         return issue
 
     def close_issues(self, commit=False):
@@ -350,11 +372,10 @@ class EdiIssue(models.AbstractModel):
         for _r, batch in issues.batched(CLOSE_ISSUES_BATCH_SIZE):
             for project in batch.mapped("project_id"):
                 project_issues = batch.filtered(lambda issue: issue.project_id == project)
-                closed = project_issues[0].stage_find(project.id, [("fold", "=", True)])
-                project_issues.write({"stage_id": closed})
+                project_issues.write(project._get_closed_issue_vals())
             if commit:
                 self.env.cr.commit()
-                self.invalidate_cache()
+                self.env.invalidate_all()
 
     def action_view_issues(self):
         """View open issues"""

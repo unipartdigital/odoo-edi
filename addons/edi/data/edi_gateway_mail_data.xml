@@ -13,18 +13,17 @@
       <field name="name">EDI Document</field>
       <field name="model_id" ref="model_edi_document"/>
       <field name="auto_delete" eval="False"/>
-      <field name="email_from">${user.name} &lt;${user.email|safe}&gt;</field>
-      <field name="subject">EDI document ${object.name}</field>
-      <field name="body_html"><![CDATA[
+      <field name="use_default_to" eval="False"/>
+      <field name="email_from">{{ user.name }} &lt;{{ user.email }}&gt;</field>
+      <field name="subject">EDI document {{ object.name }}</field>
+      <field name="body_html" type="html">
 <p>Please find attached:
 <ul>
-% for attachment in object.output_ids:
-<li>${attachment.name}</li>
-% endfor
+<li t-foreach="object.output_ids" t-as="attachment" t-out="attachment.name"/>
 </ul>
-from EDI document ${object.name}, executed on ${object.execute_date}.
+from EDI document <t t-out="object.name"/>, executed on <t t-out="object.execute_date"/>.
 </p>
-]]></field>
+</field>
     </record>
 
   </data>

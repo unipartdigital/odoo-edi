@@ -1,7 +1,8 @@
 """Comparator helpers for EDI"""
 
 from collections import UserDict
-from odoo import fields, models
+from odoo import fields
+from odoo.api import NewId
 from odoo.tools import float_compare
 
 
@@ -31,7 +32,7 @@ class Comparator(UserDict):
         """Construct comparator function"""
         if isinstance(field, fields.Many2one):
             return lambda x, y: (
-                (not x and not y and not isinstance(y, models.NewId)) or (x.id == y)
+                (not x and not y and not isinstance(y, NewId)) or (x.id == y)
             )
         elif isinstance(field, fields.Float) and field.get_digits(self.env):
             (_precision, scale) = field.get_digits(self.env)

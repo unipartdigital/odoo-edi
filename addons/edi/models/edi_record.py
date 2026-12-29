@@ -4,9 +4,10 @@ import logging
 from itertools import chain
 from operator import attrgetter, itemgetter
 from odoo import api, fields, models
+from odoo.api import NewId
 from odoo.exceptions import UserError
 from odoo.tools.translate import _
-from odoo.osv import expression
+from odoo.fields import Domain
 from ..tools import NoRecordValuesError
 
 _logger = logging.getLogger(__name__)
@@ -150,8 +151,8 @@ class EdiRecord(models.AbstractModel):
     error = fields.Char(string="Error", help="Records errors in execution")
 
     @api.model
-    def _setup_complete(self):
-        super()._setup_complete()
+    def _post_model_setup__(self):
+        super()._post_model_setup__()
         # Construct EDI relationship list
         cls = type(self)
         cls._edi_relates = []
@@ -181,7 +182,7 @@ class EdiRecord(models.AbstractModel):
             missing = self.filtered(
                 lambda x: x[rel.key]
                 and not x[rel.target].id
-                and not isinstance(x[rel.target], models.NewId)
+                and not isinstance(x[rel.target], NewId)
             )
             # Process records in batches to minimise database lookups
             keygetter = itemgetter(rel.key)
@@ -202,7 +203,7 @@ class EdiRecord(models.AbstractModel):
                 # Search for target records by key
                 Target = Record[rel.target]
                 targets = Target.search(
-                    expression.AND(
+                    Domain.AND(
                         [
                             [(rel.via, "in", list(set(keygetter(x) for x in batch)))],
                             rel.domain(Record),
@@ -223,7 +224,7 @@ class EdiRecord(models.AbstractModel):
                             _logger.warning(
                                 "Suppressed error for missing relate %r, %r, %r", recs, rel, key
                             )
-                            recs.write({"error": ex.name})
+                            recs.write({"error": ex.args[0]})
                     if target:
                         recs.write({rel.target: target.id})
                     else:
@@ -267,7 +268,7 @@ class EdiRecord(models.AbstractModel):
 
             # Search for target records by key
             targets = self.browse()[rel.target].search(
-                expression.AND(
+                Domain.AND(
                     [[(rel.via, "in", list(set(x[rel.key] for x in missing)))], rel.domain(Record)]
                 )
             )
@@ -276,7 +277,7 @@ class EdiRecord(models.AbstractModel):
             # Add target values where known
             for vals in missing:
                 target = targets_by_key.get(vals[rel.key])
-                vals[rel.target] = target.id if target else models.NewId()
+                vals[rel.target] = target.id if target else NewId()
 
     @api.model
     def add_edi_defaults(self, target, vlist):
@@ -331,7 +332,7 @@ class EdiRecord(models.AbstractModel):
             try:
                 vals = [{**record_vals, "doc_id": doc.id} for record_vals in vlist]
                 self.create(vals)
-                self.recompute()
+                self.env.flush_all()
             except NoRecordValuesError:
                 # Values dictionary iterable was not implemented (most
                 # likely because the document model has chosen not to

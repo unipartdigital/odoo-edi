@@ -1,6 +1,5 @@
 """EDI raw import tests"""
 
-from base64 import b64encode, b64decode
 import re
 from .common import EdiCase
 
@@ -53,7 +52,7 @@ class TestRaw(EdiCase):
         attachment.name = "res.users.garbage"
         # Use content that is not CSV, as the import guesses the format
         # from the content (with python-magic) before the file extension
-        attachment.datas = b64encode(b"\x00\x01\x02\xff\xfe garbage \x00" * 20)
+        attachment.raw = b"\x00\x01\x02\xff\xfe garbage \x00" * 20
         with self.assertRaisesIssue(doc):
             doc.action_prepare()
 
@@ -61,9 +60,7 @@ class TestRaw(EdiCase):
         """Unknown field in header row"""
         doc = self.create_raw("res.users.csv")
         attachment = doc.input_ids
-        attachment.datas = b64encode(
-            re.sub(b"login", b"not_the_login_field", b64decode(attachment.datas))
-        )
+        attachment.raw = re.sub(b"login", b"not_the_login_field", attachment.raw.content)
         with self.assertRaisesIssue(doc):
             doc.action_prepare()
 
@@ -71,12 +68,10 @@ class TestRaw(EdiCase):
         """Invalid value"""
         doc = self.create_raw("res.users.csv")
         attachment = doc.input_ids
-        attachment.datas = b64encode(
-            re.sub(
-                b"base.main_partner",
-                b"edi.nonexistent_xmlid",
-                b64decode(attachment.datas),
-            )
+        attachment.raw = re.sub(
+            b"base.main_partner",
+            b"edi.nonexistent_xmlid",
+            attachment.raw.content,
         )
         with self.assertRaisesIssue(doc):
             doc.action_execute()
