@@ -170,6 +170,21 @@ class TestEdiDocument(EdiCase):
             self.assertEqual(mock_execute.call_count, 2)
             self.assertFalse(self.doc_type_unknown.autoemit().note)
 
+    def test_check_headings(self):
+        """Test the headings of a file are checked against the expected ones"""
+        DocModel = self.env["edi.document.model"]
+        DocModel.check_headings(["b", "a"], ["a", "b"])
+        DocModel.check_headings(["a", "c"], ["a"], optional=["c", "d"])
+        DocModel.check_headings(["a", "z"], ["a"], allow_extra=True)
+        with self.assertRaisesRegex(UserError, "^Missing headings: 'a', 'b'$"):
+            DocModel.check_headings(None, ["b", "a"])
+        with self.assertRaisesRegex(UserError, "^Unexpected headings: 'z'$"):
+            DocModel.check_headings(["a", "z"], ["a"], optional=["c"])
+        with self.assertRaisesRegex(UserError, "^Duplicated headings: 'a'$"):
+            DocModel.check_headings(["a", "a"], ["a"])
+        with self.assertRaisesRegex(UserError, "Missing headings: 'b'\nUnexpected headings: 'z'"):
+            DocModel.check_headings(["a", "z"], ["a", "b"])
+
     def test_copy_multiple_documents(self):
         """Test copy several documents at once, each with its own input attachments"""
         docs = self.doc | self.doc.copy()

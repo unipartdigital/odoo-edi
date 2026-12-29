@@ -1,6 +1,6 @@
 """EDI documents"""
 
-from collections import namedtuple
+from collections import Counter, namedtuple
 import logging
 from markupsafe import Markup
 from odoo import api, fields, models
@@ -839,6 +839,30 @@ class EdiDocumentModel(models.AbstractModel):
                 _("File extension %s is not supported by this EDI document type") % extension
             )
         return method
+
+    @api.model
+    def check_headings(self, fieldnames, expected, optional=(), allow_extra=False):
+        """Check the headings of an input file
+
+        Raises an error listing the headings that are missing,
+        duplicated, or neither expected nor optional.  Headings that are
+        neither are accepted with ``allow_extra``.
+        """
+        # The csv module gives no headings (None) for an empty file
+        counts = Counter(fieldnames or [])
+        problems = [(_("Missing headings: %s"), set(expected) - set(counts))]
+        if not allow_extra:
+            problems.append(
+                (_("Unexpected headings: %s"), set(counts) - set(expected) - set(optional))
+            )
+        problems.append((_("Duplicated headings: %s"), {x for x, n in counts.items() if n > 1}))
+        msgs = [
+            message % ", ".join(repr(x) for x in sorted(headings))
+            for message, headings in problems
+            if headings
+        ]
+        if msgs:
+            raise UserError("\n".join(msgs))
 
     @api.model
     def prepare(self, _doc):
