@@ -10,8 +10,14 @@ _logger = logging.getLogger(__name__)
 
 CLOSE_ISSUES_BATCH_SIZE = 1000
 
-# Issues are open until they reach a folded stage
-OPEN_ISSUES_DOMAIN = ["|", ("stage_id.fold", "=", False), ("stage_id", "=", False)]
+# Issues are open until they are closed (done or cancelled, which does not
+# change their stage in Odoo 20) or reach a folded stage
+OPEN_ISSUES_DOMAIN = [
+    ("is_closed", "=", False),
+    "|",
+    ("stage_id.fold", "=", False),
+    ("stage_id", "=", False),
+]
 
 EDI_FIELD_MAP = [(field, ("edi_%s" % field)) for field in ("doc_id", "gateway_id", "transfer_id")]
 
@@ -139,7 +145,7 @@ class BaseIssue(models.AbstractModel):
         Base fields which _compute_issue_counts depends on, it will be extended with super call
         on specific models where used.
         """
-        return ["issue_ids", "issue_ids.stage_id"]
+        return ["issue_ids", "issue_ids.stage_id", "issue_ids.state"]
 
     @api.depends(lambda self: self.display_issue_counts_depends())
     def _compute_issue_counts(self):
@@ -273,6 +279,7 @@ class EdiIssue(models.AbstractModel):
     @api.depends(
         "issue_ids",
         "issue_ids.stage_id",
+        "issue_ids.state",
         "issue_ids.edi_doc_id",
         "issue_ids.edi_gateway_id",
         "issue_ids.edi_transfer_id",

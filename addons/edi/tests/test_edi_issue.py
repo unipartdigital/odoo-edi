@@ -110,6 +110,35 @@ class TestEdiIssue(EdiCase):
             issue = self.doc.raise_issue("Test issue: %s", ValidationError("Test non UserError"))
         self.assertIn(issue, self.doc.issue_ids)
 
+    def test_done_issue_is_not_open(self):
+        """Test an issue that a user marks as done, without moving its stage, is not open"""
+
+        def raise_issue():
+            try:
+                raise ValueError("Test done issue")
+            except ValueError as err:
+                return self.doc.raise_issue("Test issue: %s", err)
+
+        with patch.object(edi_issues._logger, "error", autospec=True):
+            issue = raise_issue()
+            self.assertEqual(self.doc.issue_count, 1)
+            stage = issue.stage_id
+
+            issue.state = "1_done"
+            self.assertEqual(issue.stage_id, stage)
+            self.assertEqual(self.doc.issue_count, 0)
+            self.doc.invalidate_recordset(["issue_ids"])
+            self.assertFalse(self.doc.issue_ids)
+
+            new_issue = raise_issue()
+        self.assertNotIn(new_issue, (True, issue))
+        self.assertEqual(self.doc.issue_ids, new_issue)
+        self.assertEqual(self.doc.issue_count, 1)
+
+        # Reopening the issue makes it count again
+        issue.state = "01_in_progress"
+        self.assertEqual(self.doc.issue_count, 2)
+
     def test_raise_issue_twice(self):
         """Test the same error does not raise a second issue while the first one is open"""
 
